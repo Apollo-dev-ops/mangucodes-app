@@ -1,0 +1,32 @@
+/** @type {const} */
+const themeColors = {
+  primary: { light: "#5366E8", dark: "#6675F5" },
+  primaryHover: { light: "#4054D1", dark: "#7D89FF" },
+  background: { light: "#F5F7FB", dark: "#0B0E14" },
+  surface: { light: "#FFFFFF", dark: "#151E2B" },
+  surfaceSecondary: { light: "#EDF0F6", dark: "#111722" },
+  elevated: { light: "#F0F2F8", dark: "#1C2939" },
+  hover: { light: "#E9EDF5", dark: "#243248" },
+  accentSurface: { light: "#E9EDF4", dark: "#202B3B" },
+  foreground: { light: "#192235", dark: "#F1F4FA" },
+  secondaryText: { light: "#56647A", dark: "#A2AEC1" },
+  muted: { light: "#8490A3", dark: "#718097" },
+  mutedText: { light: "#56647A", dark: "#A2AEC1" },
+  border: { light: "#DDE3ED", dark: "#29374A" },
+  subtleBorder: { light: "#E9EDF4", dark: "#202B3B" },
+  success: { light: "#168B69", dark: "#65D6AD" },
+  successSurface: { light: "#E4F5EF", dark: "#153A31" },
+  warning: { light: "#B77932", dark: "#F0B96D" },
+  warningSurface: { light: "#FBF1DF", dark: "#3A2D1B" },
+  error: { light: "#D34F5C", dark: "#F17F89" },
+  errorSurface: { light: "#FBE8EB", dark: "#3B2027" },
+  info: { light: "#327BCB", dark: "#7DBBFF" },
+  infoSurface: { light: "#E4F0FC", dark: "#182E46" },
+  codeBackground: { light: "#192235", dark: "#0B0E14" },
+  codeForeground: { light: "#F1F4FA", dark: "#F1F4FA" },
+  onPrimary: { light: "#FFFFFF", dark: "#FFFFFF" },
+  warmAccent: { light: "#7869D9", dark: "#A99BFF" },
+  ochre: { light: "#B77932", dark: "#F0B96D" },
+};
+
+module.exports = { themeColors };

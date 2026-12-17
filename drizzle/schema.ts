@@ -1,0 +1,1258 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+/** Core user table backing the Manus OAuth flow. */
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  openId: varchar("openId", { length: 64 }).notNull().unique(),
+  name: text("name"),
+  email: varchar("email", { length: 320 }),
+  loginMethod: varchar("loginMethod", { length: 64 }),
+  role: text("role", { enum: ["user", "admin"] }).default("user").notNull(),
+  isBot: boolean("isBot").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+});
+
+export type User = typeof users.$inferSelect;
+export type InsertUser = typeof users.$inferInsert;
+
+/** Opaque app sessions; only SHA-256 token hashes are persisted. */
+export const authSessions = pgTable(
+  "auth_sessions",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    revokedAt: timestamp("revokedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("auth_sessions_user_idx").on(table.userId), index("auth_sessions_expiry_idx").on(table.expiresAt)],
+);
+
+/** Club member profile shown across the app and community. */
+export const profiles = pgTable(
+  "profiles",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    displayName: varchar("displayName", { length: 80 }).notNull(),
+    username: varchar("username", { length: 40 }).notNull(),
+    bio: text("bio"),
+    skillLevel: text("skillLevel", { enum: [
+      "beginner",
+      "developing",
+      "intermediate",
+      "advanced",
+      "expert",
+    ] })
+      .default("beginner")
+      .notNull(),
+    interests: varchar("interests", { length: 240 }),
+    avatar: varchar("avatar", { length: 24 }).default("bot").notNull(),
+    dailyGoal: integer("dailyGoal").default(1).notNull(),
+    staffRole: text("staffRole", { enum: ["none", "mentor", "moderator"] }).default("none").notNull(),
+    /** A private profile only shows its work to accepted followers. */
+    isPrivate: boolean("isPrivate").default(false).notNull(),
+    /** Activity privacy: choose which kinds of activity appear in the follow feed. */
+    feedPosts: boolean("feedPosts").default(true).notNull(),
+    feedProjects: boolean("feedProjects").default(true).notNull(),
+    feedLessons: boolean("feedLessons").default(true).notNull(),
+    onboarded: boolean("onboarded").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("profiles_user_unique").on(table.userId),
+    uniqueIndex("profiles_username_unique").on(table.username),
+  ],
+);
+
+export type Profile = typeof profiles.$inferSelect;
+
+/** GitHub identity linked explicitly to one ManguCodes user; provider tokens are encrypted. */
+export const githubConnections = pgTable(
+  "github_connections",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    githubUserId: varchar("githubUserId", { length: 32 }).notNull(),
+    login: varchar("login", { length: 39 }).notNull(),
+    avatarUrl: varchar("avatarUrl", { length: 500 }),
+    encryptedAccessToken: text("encryptedAccessToken").notNull(),
+    encryptedRefreshToken: text("encryptedRefreshToken"),
+    accessTokenExpiresAt: timestamp("accessTokenExpiresAt"),
+    refreshTokenExpiresAt: timestamp("refreshTokenExpiresAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("github_connections_user_unique").on(table.userId),
+    uniqueIndex("github_connections_identity_unique").on(table.githubUserId),
+  ],
+);
+
+/** Short-lived, one-use OAuth/install handoffs, bound to the initiating ManguCodes user. */
+export const githubOAuthStates = pgTable(
+  "github_oauth_states",
+  {
+    id: serial("id").primaryKey(),
+    stateHash: varchar("stateHash", { length: 64 }).notNull(),
+    userId: integer("userId").notNull(),
+    purpose: text("purpose", { enum: ["connect", "personal_install", "organization_install"] }).notNull(),
+    encryptedCodeVerifier: text("encryptedCodeVerifier"),
+    returnUrl: varchar("returnUrl", { length: 500 }).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    consumedAt: timestamp("consumedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("github_oauth_state_hash_unique").on(table.stateHash),
+    index("github_oauth_state_user_idx").on(table.userId),
+    index("github_oauth_state_expiry_idx").on(table.expiresAt),
+  ],
+);
+
+/** Structured learning path. */
+export const learningPaths = pgTable("learning_paths", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  subject: varchar("subject", { length: 60 }).notNull(),
+  difficulty: text("difficulty", { enum: ["beginner", "intermediate", "advanced"] })
+    .default("beginner")
+    .notNull(),
+  description: text("description").notNull(),
+  objectives: text("objectives"),
+  estHours: integer("estHours").default(4).notNull(),
+  accent: varchar("accent", { length: 16 }).default("lime").notNull(),
+  sortOrder: integer("sortOrder").default(0).notNull(),
+  status: text("status", { enum: ["draft", "published"] }).default("published").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("paths_slug_unique").on(table.slug)]);
+
+/** A lesson inside a learning path. It can carry one video. */
+export const lessons = pgTable("lessons", {
+  id: serial("id").primaryKey(),
+  pathId: integer("pathId").notNull(),
+  title: varchar("title", { length: 160 }).notNull(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  sortOrder: integer("sortOrder").default(0).notNull(),
+  content: text("content").notNull(),
+  estMinutes: integer("estMinutes").default(15).notNull(),
+  videoUrl: varchar("videoUrl", { length: 500 }),
+  videoProvider: text("videoProvider", { enum: ["youtube", "vimeo", "file"] }),
+  videoSeconds: integer("videoSeconds"),
+  status: text("status", { enum: ["draft", "published"] }).default("published").notNull(),
+}, (table) => [
+  uniqueIndex("lessons_path_slug_unique").on(table.pathId, table.slug),
+  index("lessons_path_idx").on(table.pathId),
+]);
+
+/** Member enrolment in a path. */
+export const enrollments = pgTable("enrollments", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  pathId: integer("pathId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("enrollments_user_path_unique").on(table.userId, table.pathId)]);
+
+/** Completed lesson record. XP and streaks are derived from these rows. */
+export const lessonProgress = pgTable("lesson_progress", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  pathId: integer("pathId").notNull(),
+  lessonId: integer("lessonId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("progress_user_lesson_unique").on(table.userId, table.lessonId),
+  index("progress_user_idx").on(table.userId),
+]);
+
+/** Practice problem with hidden tests for the judge. */
+export const problems = pgTable("problems", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  topic: varchar("topic", { length: 60 }).notNull(),
+  platform: text("platform", { enum: ["mangucodes", "codeforces", "leetcode"] }).default("mangucodes").notNull(),
+  externalId: varchar("externalId", { length: 120 }),
+  externalUrl: varchar("externalUrl", { length: 500 }),
+  categories: text("categories"),
+  sourceRating: integer("sourceRating"),
+  difficulty: text("difficulty", { enum: ["easy", "medium", "hard", "unknown"] }).default("easy").notNull(),
+  statement: text("statement").notNull(),
+  inputSpec: text("inputSpec"),
+  outputSpec: text("outputSpec"),
+  constraints: text("constraints"),
+  examples: text("examples"),
+  hints: text("hints"),
+  testCases: text("testCases"),
+  contestId: integer("contestId"),
+  status: text("status", { enum: ["draft", "published"] }).default("published").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("problems_slug_unique").on(table.slug),
+  uniqueIndex("problems_platform_external_unique").on(table.platform, table.externalId),
+  index("problems_platform_idx").on(table.platform),
+]);
+
+/** A code submission and its judge verdict. */
+export const practiceSubmissions = pgTable("practice_submissions", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  problemId: integer("problemId").notNull(),
+  problemTitle: varchar("problemTitle", { length: 160 }).notNull(),
+  language: varchar("language", { length: 24 }).notNull(),
+  code: text("code").notNull(),
+  link: varchar("link", { length: 500 }),
+  status: text("status", { enum: ["pending_review", "reviewed", "needs_revision"] })
+    .default("pending_review")
+    .notNull(),
+  feedback: text("feedback"),
+  score: integer("score"),
+  passed: integer("passed"),
+  total: integer("total"),
+  judgeResult: jsonb("judgeResult").$type<unknown>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  index("subs_user_idx").on(table.userId),
+  index("subs_problem_idx").on(table.problemId),
+]);
+
+/** Club contest. */
+export const contests = pgTable("contests", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  description: text("description"),
+  rules: text("rules"),
+  startsAt: timestamp("startsAt").notNull(),
+  endsAt: timestamp("endsAt").notNull(),
+  status: text("status", { enum: ["scheduled", "running", "ended", "cancelled"] })
+    .default("scheduled")
+    .notNull(),
+}, (table) => [uniqueIndex("contests_slug_unique").on(table.slug)]);
+
+export const contestRegistrations = pgTable("contest_registrations", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  contestId: integer("contestId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("contest_reg_user_unique").on(table.userId, table.contestId)]);
+
+export const contestStandings = pgTable("contest_standings", {
+  id: serial("id").primaryKey(),
+  contestId: integer("contestId").notNull(),
+  rank: integer("rank").notNull(),
+  displayName: varchar("displayName", { length: 80 }).notNull(),
+  solved: integer("solved").default(0).notNull(),
+  points: integer("points").default(0).notNull(),
+}, (table) => [index("standings_contest_idx").on(table.contestId)]);
+
+/** Member project. */
+export const projects = pgTable("projects", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  title: varchar("title", { length: 160 }).notNull(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  summary: text("summary").notNull(),
+  description: text("description"),
+  techStack: varchar("techStack", { length: 240 }),
+  repoUrl: varchar("repoUrl", { length: 500 }),
+  githubRepoId: varchar("githubRepoId", { length: 32 }),
+  githubInstallationId: varchar("githubInstallationId", { length: 32 }),
+  githubRepoSource: text("githubRepoSource", { enum: ["personal", "organization"] }),
+  githubRepoOwner: varchar("githubRepoOwner", { length: 100 }),
+  githubRepoName: varchar("githubRepoName", { length: 100 }),
+  githubRepoVisibility: text("githubRepoVisibility", { enum: ["public", "private", "internal"] }),
+  githubRepoDescription: text("githubRepoDescription"),
+  githubRepoLanguage: varchar("githubRepoLanguage", { length: 100 }),
+  githubRepoHtmlUrl: varchar("githubRepoHtmlUrl", { length: 500 }),
+  demoUrl: varchar("demoUrl", { length: 500 }),
+  status: text("status", { enum: ["idea", "recruiting", "in_progress", "paused", "completed"] })
+    .default("idea")
+    .notNull(),
+  openToCollab: boolean("openToCollab").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("projects_slug_unique").on(table.slug),
+  index("projects_github_repo_idx").on(table.githubRepoId),
+]);
+
+/** Club event. */
+export const clubEvents = pgTable("club_events", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  description: text("description"),
+  kind: text("kind", { enum: ["workshop", "meeting", "hackathon", "competition", "showcase"] })
+    .default("meeting")
+    .notNull(),
+  startsAt: timestamp("startsAt").notNull(),
+  endsAt: timestamp("endsAt"),
+  location: varchar("location", { length: 160 }),
+  capacity: integer("capacity"),
+  status: text("status", { enum: ["scheduled", "done", "cancelled"] }).default("scheduled").notNull(),
+}, (table) => [uniqueIndex("events_slug_unique").on(table.slug)]);
+
+export const eventRegistrations = pgTable("event_registrations", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  eventId: integer("eventId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("event_reg_user_unique").on(table.userId, table.eventId)]);
+
+/** Community space inside the club. */
+export const communities = pgTable("communities", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 80 }).notNull(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  description: text("description"),
+  icon: varchar("icon", { length: 8 }).default("✶").notNull(),
+  category: varchar("category", { length: 60 }),
+  rules: text("rules"),
+  sortOrder: integer("sortOrder").default(0).notNull(),
+}, (table) => [uniqueIndex("communities_slug_unique").on(table.slug)]);
+
+export const communityMemberships = pgTable("community_memberships", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  communityId: integer("communityId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("community_member_unique").on(table.userId, table.communityId)]);
+
+/** Community post. */
+export const posts = pgTable("posts", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  communityId: integer("communityId"),
+  title: varchar("title", { length: 200 }).notNull(),
+  body: text("body").notNull(),
+  kind: text("kind", { enum: ["text", "question", "code", "project", "announcement"] })
+    .default("text")
+    .notNull(),
+  code: text("code"),
+  language: varchar("language", { length: 24 }),
+  tags: varchar("tags", { length: 240 }),
+  pinned: boolean("pinned").default(false).notNull(),
+  acceptedCommentId: integer("acceptedCommentId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [index("posts_created_idx").on(table.createdAt)]);
+
+export const comments = pgTable("comments", {
+  id: serial("id").primaryKey(),
+  postId: integer("postId").notNull(),
+  userId: integer("userId").notNull(),
+  parentId: integer("parentId"),
+  body: text("body").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [index("comments_post_idx").on(table.postId)]);
+
+export const postVotes = pgTable("post_votes", {
+  id: serial("id").primaryKey(),
+  postId: integer("postId").notNull(),
+  userId: integer("userId").notNull(),
+  value: integer("value").default(1).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("post_vote_unique").on(table.postId, table.userId)]);
+
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  body: text("body"),
+      kind: text("kind", { enum: ["reply", "project", "event", "contest", "system", "mention", "dm", "follow", "course", "achievement", "kanban"] })
+    .default("system")
+    .notNull(),
+  link: varchar("link", { length: 200 }),
+  read: boolean("read").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [index("notifications_user_idx").on(table.userId)]);
+
+export const supportTickets = pgTable("support_tickets", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  subject: varchar("subject", { length: 200 }).notNull(),
+  category: varchar("category", { length: 40 }).notNull(),
+  priority: text("priority", { enum: ["low", "medium", "high"] }).default("medium").notNull(),
+  description: text("description").notNull(),
+  status: text("status", { enum: ["open", "in_progress", "resolved", "closed"] })
+    .default("open")
+    .notNull(),
+  resolutionNote: text("resolutionNote"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (table) => [index("tickets_user_idx").on(table.userId)]);
+
+export const resources = pgTable("resources", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  url: varchar("url", { length: 500 }).notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 60 }).notNull(),
+  kind: varchar("kind", { length: 40 }).default("guide").notNull(),
+  pinned: boolean("pinned").default(false).notNull(),
+  tags: text("tags"),
+  popularity: integer("popularity").default(0).notNull(),
+});
+
+/** Versioned Terms and privacy documents. */
+export const legalDocuments = pgTable("legal_documents", {
+  id: serial("id").primaryKey(),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  version: varchar("version", { length: 24 }).notNull(),
+  title: varchar("title", { length: 160 }).notNull(),
+  body: text("body").notNull(),
+  status: text("status", { enum: ["draft", "published", "retired"] }).default("draft").notNull(),
+  effectiveAt: timestamp("effectiveAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("legal_document_slug_version_unique").on(table.slug, table.version),
+  index("legal_document_slug_status_idx").on(table.slug, table.status),
+]);
+
+/** Immutable record of a user's acceptance of one published legal-document version. */
+export const legalAcceptances = pgTable("legal_acceptances", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  documentId: integer("documentId").notNull(),
+  acceptedAt: timestamp("acceptedAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("legal_acceptance_user_document_unique").on(table.userId, table.documentId),
+  index("legal_acceptance_user_idx").on(table.userId),
+  index("legal_acceptance_document_idx").on(table.documentId),
+]);
+
+/** App-controlled file metadata. */
+export const resourceAssets = pgTable("resource_assets", {
+  id: serial("id").primaryKey(),
+  resourceId: integer("resourceId").notNull(),
+  storageKey: varchar("storageKey", { length: 500 }).notNull(),
+  contentType: varchar("contentType", { length: 120 }).notNull().default("application/octet-stream"),
+  byteSize: integer("byteSize"),
+  sha256: varchar("sha256", { length: 64 }),
+  rightsNote: text("rightsNote").notNull(),
+  authorizedAt: timestamp("authorizedAt"),
+  active: boolean("active").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("resource_asset_resource_unique").on(table.resourceId),
+  index("resource_asset_active_idx").on(table.active),
+]);
+
+/** One account-wide offline claim per private resource. */
+export const offlineEntitlements = pgTable("offline_entitlements", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  assetId: integer("assetId").notNull(),
+  deviceIdHash: varchar("deviceIdHash", { length: 64 }).notNull(),
+  claimedAt: timestamp("claimedAt").defaultNow().notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  revokedAt: timestamp("revokedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("offline_entitlement_user_asset_unique").on(table.userId, table.assetId),
+  index("offline_entitlement_device_idx").on(table.deviceIdHash),
+  index("offline_entitlement_expiry_idx").on(table.expiresAt),
+]);
+
+/** A user's personal shelf of saved or downloaded books. */
+export const libraryShelf = pgTable("library_shelf", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  bookId: integer("bookId").notNull(),
+  status: text("status", { enum: ["saved", "downloaded", "reading", "completed"] })
+    .default("saved")
+    .notNull(),
+  progress: integer("progress").default(0).notNull(),
+  savedAt: timestamp("savedAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("library_shelf_user_book_unique").on(table.userId, table.bookId),
+  index("library_shelf_user_idx").on(table.userId),
+]);
+
+export type LibraryShelf = typeof libraryShelf.$inferSelect;
+export type InsertLibraryShelf = typeof libraryShelf.$inferInsert;
+
+export const reports = pgTable("reports", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  targetType: varchar("targetType", { length: 24 }).notNull(),
+  targetId: integer("targetId").notNull(),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const releases = pgTable("releases", {
+  id: serial("id").primaryKey(),
+  version: varchar("version", { length: 24 }).notNull(),
+  title: varchar("title", { length: 160 }).notNull(),
+  notes: text("notes"),
+  releasedAt: timestamp("releasedAt").defaultNow().notNull(),
+});
+
+/** Seed bookkeeping. */
+export const seedMeta = pgTable("seed_meta", {
+  key: varchar("key", { length: 80 }).primaryKey(),
+  value: text("value"),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+/* ------------------------------------------------------------------ Commons */
+
+export const commonsProfiles = pgTable("commons_profiles", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().unique(),
+  username: varchar("username", { length: 40 }).notNull(),
+  bio: text("bio"),
+  skills: text("skills"),
+  presence: text("presence", { enum: ["online", "away", "busy", "dnd", "invisible"] }).default("online").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+export const commonsCommunities = pgTable("commons_communities", {
+  id: serial("id").primaryKey(),
+  slug: varchar("slug", { length: 80 }).notNull().unique(),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  visibility: text("visibility", { enum: ["public", "private", "invite"] }).default("public").notNull(),
+  botsEnabled: boolean("botsEnabled").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const commonsCommunityMembers = pgTable("commons_community_members", {
+  id: serial("id").primaryKey(),
+  communityId: integer("communityId").notNull(),
+  userId: integer("userId").notNull(),
+  role: text("role", { enum: ["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"] }).default("member").notNull(),
+  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+});
+
+export const channels = pgTable("commons_channels", {
+  id: serial("id").primaryKey(),
+  communityId: integer("communityId"),
+  slug: varchar("slug", { length: 80 }).notNull(),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  type: text("type", { enum: ["general", "announcement", "learning", "technical", "project", "social", "support", "temporary"] }).default("general").notNull(),
+  visibility: text("visibility", { enum: ["public", "private"] }).default("public").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const channelMembers = pgTable("commons_channel_members", {
+  id: serial("id").primaryKey(),
+  channelId: integer("channelId").notNull(),
+  userId: integer("userId").notNull(),
+  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+});
+
+export const conversations = pgTable("commons_conversations", {
+  id: serial("id").primaryKey(),
+  kind: text("kind", { enum: ["channel", "direct", "group"] }).notNull(),
+  channelId: integer("channelId"),
+  title: varchar("title", { length: 160 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const conversationMembers = pgTable("commons_conversation_members", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversationId").notNull(),
+  userId: integer("userId").notNull(),
+  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+  lastReadAt: timestamp("lastReadAt"),
+});
+
+export const messages = pgTable("commons_messages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversationId").notNull(),
+  authorId: integer("authorId").notNull(),
+  parentMessageId: integer("parentMessageId"),
+  content: text("content").notNull(),
+  contentFormat: text("contentFormat", { enum: ["plain", "rich"] }).default("plain").notNull(),
+  messageType: text("messageType", { enum: ["text", "system", "poll", "question", "event", "collaboration"] }).default("text").notNull(),
+  edited: boolean("edited").default(false).notNull(),
+  deletedAt: timestamp("deletedAt"),
+  deliveryStatus: text("deliveryStatus", { enum: ["draft", "sending", "sent", "delivered", "failed", "retrying"] }).default("sent").notNull(),
+  idempotencyKey: varchar("idempotencyKey", { length: 64 }),
+  metadata: text("metadata"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt"),
+});
+
+export const messageReactions = pgTable("commons_message_reactions", {
+  id: serial("id").primaryKey(),
+  messageId: integer("messageId").notNull(),
+  userId: integer("userId").notNull(),
+  emoji: varchar("emoji", { length: 32 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const threads = pgTable("commons_threads", {
+  id: serial("id").primaryKey(),
+  messageId: integer("messageId").notNull().unique(),
+  replyCount: integer("replyCount").default(0).notNull(),
+  lastReplyAt: timestamp("lastReplyAt"),
+});
+
+export const threadFollowers = pgTable("commons_thread_followers", {
+  id: serial("id").primaryKey(),
+  threadId: integer("threadId").notNull(),
+  userId: integer("userId").notNull(),
+});
+
+export const savedItems = pgTable("commons_saved_items", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  messageId: integer("messageId"),
+  resourceId: integer("resourceId"),
+  collectionId: integer("collectionId"),
+  note: text("note"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const savedCollections = pgTable("commons_saved_collections", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  name: varchar("name", { length: 120 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const discussions = pgTable("commons_discussions", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversationId"),
+  authorId: integer("authorId").notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  body: text("body").notNull(),
+  kind: text("kind", { enum: ["question", "discussion", "poll", "collaboration"] }).default("discussion").notNull(),
+  acceptedAnswerId: integer("acceptedAnswerId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const polls = pgTable("commons_polls", {
+  id: serial("id").primaryKey(),
+  discussionId: integer("discussionId").notNull(),
+  question: text("question").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const pollOptions = pgTable("commons_poll_options", {
+  id: serial("id").primaryKey(),
+  pollId: integer("pollId").notNull(),
+  label: varchar("label", { length: 200 }).notNull(),
+});
+
+export const pollVotes = pgTable("commons_poll_votes", {
+  id: serial("id").primaryKey(),
+  pollId: integer("pollId").notNull(),
+  optionId: integer("optionId").notNull(),
+  userId: integer("userId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const moderationReports = pgTable("commons_moderation_reports", {
+  id: serial("id").primaryKey(),
+  reporterId: integer("reporterId").notNull(),
+  targetType: text("targetType", { enum: ["message", "user", "community", "channel"] }).notNull(),
+  targetId: integer("targetId").notNull(),
+  reason: text("reason").notNull(),
+  status: text("status", { enum: ["open", "reviewing", "resolved", "dismissed"] }).default("open").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const moderationActions = pgTable("commons_moderation_actions", {
+  id: serial("id").primaryKey(),
+  reportId: integer("reportId"),
+  actorId: integer("actorId").notNull(),
+  action: text("action", { enum: ["warn", "remove", "restrict", "suspend", "ban"] }).notNull(),
+  scope: text("scope", { enum: ["message", "community", "platform"] }).notNull(),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const userBlocks = pgTable("commons_user_blocks", {
+  id: serial("id").primaryKey(),
+  blockerId: integer("blockerId").notNull(),
+  blockedId: integer("blockedId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const typingIndicators = pgTable("commons_typing_indicators", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversationId").notNull(),
+  userId: integer("userId").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (table) => [uniqueIndex("commons_typing_conv_user_unique").on(table.conversationId, table.userId), index("commons_typing_conv_idx").on(table.conversationId)]);
+
+/**
+ * Social follow graph. One row per direction: `followerId` follows
+ * `followingId`. `status` is `accepted`, or `pending` while a private profile
+ * has not answered a follow request. A block adds no row here.
+ */
+export const userFollows = pgTable(
+  "social_follows",
+  {
+    id: serial("id").primaryKey(),
+    followerId: integer("followerId").notNull(),
+    followingId: integer("followingId").notNull(),
+    status: text("status", { enum: ["accepted", "pending"] }).default("accepted").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("social_follows_pair_unique").on(table.followerId, table.followingId),
+    index("social_follows_following_idx").on(table.followingId, table.status),
+    index("social_follows_follower_idx").on(table.followerId, table.status),
+  ],
+);
+
+export type UserFollow = typeof userFollows.$inferSelect;
+
+export const notificationPrefs = pgTable("commons_notification_prefs", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().unique(),
+  mentions: boolean("mentions").default(true).notNull(),
+  replies: boolean("replies").default(true).notNull(),
+  dms: boolean("dms").default(true).notNull(),
+  quietHoursStart: varchar("quietHoursStart", { length: 5 }),
+  quietHoursEnd: varchar("quietHoursEnd", { length: 5 }),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+/* ------------------------------------------------------------------ Bots */
+
+export const bots = pgTable("bots", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().unique(),
+  name: varchar("name", { length: 80 }).notNull(),
+  enabled: boolean("enabled").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+export type Bot = typeof bots.$inferSelect;
+export type InsertBot = typeof bots.$inferInsert;
+
+export const botTokens = pgTable("bot_tokens", {
+  id: serial("id").primaryKey(),
+  botId: integer("botId").notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  revokedAt: timestamp("revokedAt"),
+});
+
+export const botScopes = pgTable("bot_scopes", {
+  id: serial("id").primaryKey(),
+  botId: integer("botId").notNull(),
+  communityId: integer("communityId").notNull(),
+  scope: varchar("scope", { length: 40 }).notNull(),
+  grantedBy: integer("grantedBy").notNull(),
+  grantedAt: timestamp("grantedAt").defaultNow().notNull(),
+});
+
+export const botAuditLog = pgTable("bot_audit_log", {
+  id: serial("id").primaryKey(),
+  botId: integer("botId").notNull(),
+  communityId: integer("communityId"),
+  action: varchar("action", { length: 60 }).notNull(),
+  targetType: varchar("targetType", { length: 24 }),
+  targetId: integer("targetId"),
+  reason: text("reason"),
+  metadata: jsonb("metadata").$type<unknown>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const botEventQueue = pgTable("bot_event_queue", {
+  id: serial("id").primaryKey(),
+  eventType: varchar("eventType", { length: 40 }).notNull(),
+  payload: jsonb("payload").$type<unknown>().notNull(),
+  status: text("status", { enum: ["pending", "processing", "done", "deferred", "failed"] }).default("pending").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  processedAt: timestamp("processedAt"),
+});
+
+export const communityWebhooks = pgTable("community_webhooks", {
+  id: serial("id").primaryKey(),
+  communityId: integer("communityId").notNull(),
+  url: varchar("url", { length: 500 }).notNull(),
+  secretEncrypted: text("secretEncrypted").notNull(),
+  enabled: boolean("enabled").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+
+/** AI response feedback from users. */
+export const aiFeedback = pgTable(
+  "ai_feedback",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    messageId: integer("messageId"),
+    submissionId: integer("submissionId"),
+    rating: text("rating", { enum: ["helpful", "unhelpful"] }).notNull(),
+    category: text("category", { enum: ["incorrect", "unclear", "code_wrong", "leak", "other"] }),
+    correction: text("correction"),
+    model: varchar("model", { length: 120 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("ai_feedback_user_idx").on(table.userId), index("ai_feedback_created_idx").on(table.createdAt)],
+);
+
+/** Verified knowledge base documents. */
+export const knowledgeDocuments = pgTable(
+  "knowledge_documents",
+  {
+    id: serial("id").primaryKey(),
+    title: varchar("title", { length: 240 }).notNull(),
+    content: text("content").notNull(),
+    source: varchar("source", { length: 240 }),
+    verified: boolean("verified").default(false).notNull(),
+    embedding: jsonb("embedding").$type<number[]>(),
+    embeddingModel: varchar("embeddingModel", { length: 80 }),
+    version: integer("version").default(1).notNull(),
+    expiresAt: timestamp("expiresAt"),
+    createdBy: integer("createdBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [index("knowledge_documents_verified_idx").on(table.verified)],
+);
+
+/** AI security incidents. */
+export const aiSecurityIncidents = pgTable(
+  "ai_security_incidents",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind", { enum: ["injection", "secret_leak", "policy_violation", "tool_abuse", "other"] }).notNull(),
+    severity: text("severity", { enum: ["low", "medium", "high", "critical"] }).default("medium").notNull(),
+    actorId: integer("actorId"),
+    botId: integer("botId"),
+    detail: text("detail").notNull(),
+    blocked: boolean("blocked").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("ai_security_incidents_created_idx").on(table.createdAt)],
+);
+
+/** Integration Hub events between Freebuff and Nemotron. */
+export const integrationEvents = pgTable(
+  "integration_events",
+  {
+    id: serial("id").primaryKey(),
+    direction: text("direction", { enum: ["freebuff_to_ai", "ai_to_freebuff"] }).notNull(),
+    kind: varchar("kind", { length: 80 }).notNull(),
+    idempotencyKey: varchar("idempotencyKey", { length: 64 }).notNull().unique(),
+    payload: jsonb("payload").$type<unknown>().notNull(),
+    status: text("status", { enum: ["pending", "done", "failed"] }).default("pending").notNull(),
+    result: jsonb("result").$type<unknown>(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    processedAt: timestamp("processedAt"),
+  },
+  (table) => [index("integration_events_status_idx").on(table.status)],
+);
+
+/** Tool execution audit for AI-accessible tools. */
+export const toolAuditLog = pgTable(
+  "tool_audit_log",
+  {
+    id: serial("id").primaryKey(),
+    toolId: varchar("toolId", { length: 80 }).notNull(),
+    actorId: integer("actorId"),
+    botId: integer("botId"),
+    inputHash: varchar("inputHash", { length: 64 }),
+    result: text("result", { enum: ["ok", "denied", "error"] }).notNull(),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("tool_audit_log_created_idx").on(table.createdAt)],
+);
+
+/** Model versions for evaluation/rollback. */
+export const modelVersions = pgTable("model_versions", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  provider: varchar("provider", { length: 80 }).notNull(),
+  config: jsonb("config").$type<unknown>().notNull(),
+  active: boolean("active").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+/** Evaluation runs. */
+export const evalRuns = pgTable(
+  "eval_runs",
+  {
+    id: serial("id").primaryKey(),
+    modelVersionId: integer("modelVersionId"),
+    suite: varchar("suite", { length: 80 }).notNull(),
+    metrics: jsonb("metrics").$type<unknown>().notNull(),
+    passed: boolean("passed").default(false).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("eval_runs_created_idx").on(table.createdAt)],
+);
+
+/** Sandbox execution records. */
+export const sandboxExecutions = pgTable(
+  "sandbox_executions",
+  {
+    id: serial("id").primaryKey(),
+    submissionId: integer("submissionId"),
+    language: varchar("language", { length: 40 }).notNull(),
+    status: text("status", { enum: ["ok", "timeout", "error", "blocked"] }).notNull(),
+    durationMs: integer("durationMs"),
+    memoryKb: integer("memoryKb"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("sandbox_executions_created_idx").on(table.createdAt)],
+);
+
+export type BotToken = typeof botTokens.$inferSelect;
+export type BotScope = typeof botScopes.$inferSelect;
+export type BotAuditEntry = typeof botAuditLog.$inferSelect;
+export type BotEvent = typeof botEventQueue.$inferSelect;
+export type CommunityWebhook = typeof communityWebhooks.$inferSelect;
+
+export type AiFeedback = typeof aiFeedback.$inferSelect;
+export type KnowledgeDocument = typeof knowledgeDocuments.$inferSelect;
+export type AiSecurityIncident = typeof aiSecurityIncidents.$inferSelect;
+export type IntegrationEvent = typeof integrationEvents.$inferSelect;
+export type ToolAuditEntry = typeof toolAuditLog.$inferSelect;
+export type ModelVersion = typeof modelVersions.$inferSelect;
+export type EvalRun = typeof evalRuns.$inferSelect;
+export type SandboxExecution = typeof sandboxExecutions.$inferSelect;
+
+/* ------------------------------------------------------- Learning Studio */
+
+/** A course groups learning paths into one ordered programme. */
+export const courses = pgTable(
+  "courses",
+  {
+    id: serial("id").primaryKey(),
+    slug: varchar("slug", { length: 80 }).notNull(),
+    title: varchar("title", { length: 160 }).notNull(),
+    summary: text("summary").notNull(),
+    description: text("description"),
+    level: text("level", { enum: ["beginner", "intermediate", "advanced"] }).default("beginner").notNull(),
+    instructorId: integer("instructorId").notNull(),
+    accent: varchar("accent", { length: 16 }).default("cobalt").notNull(),
+    status: text("status", { enum: ["draft", "review", "published"] }).default("draft").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("courses_slug_unique").on(table.slug), index("courses_instructor_idx").on(table.instructorId)],
+);
+
+export type Course = typeof courses.$inferSelect;
+
+/** One ordered learning path inside a course. */
+export const coursePaths = pgTable(
+  "course_paths",
+  {
+    id: serial("id").primaryKey(),
+    courseId: integer("courseId").notNull(),
+    pathId: integer("pathId").notNull(),
+    sortOrder: integer("sortOrder").default(0).notNull(),
+  },
+  (table) => [
+    uniqueIndex("course_paths_pair_unique").on(table.courseId, table.pathId),
+    index("course_paths_course_idx").on(table.courseId),
+  ],
+);
+
+/** Member enrolment in a course. */
+export const courseEnrollments = pgTable(
+  "course_enrollments",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    courseId: integer("courseId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("course_enrollments_pair_unique").on(table.userId, table.courseId)],
+);
+
+/** A flashcard deck owned by one member. Decks can be public or private. */
+export const flashcardDecks = pgTable(
+  "flashcard_decks",
+  {
+    id: serial("id").primaryKey(),
+    ownerId: integer("ownerId").notNull(),
+    title: varchar("title", { length: 160 }).notNull(),
+    description: text("description"),
+    topic: varchar("topic", { length: 60 }),
+    visibility: text("visibility", { enum: ["public", "private"] }).default("public").notNull(),
+    status: text("status", { enum: ["draft", "published"] }).default("published").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [index("flashcard_decks_owner_idx").on(table.ownerId), index("flashcard_decks_visibility_idx").on(table.visibility)],
+);
+
+export type FlashcardDeck = typeof flashcardDecks.$inferSelect;
+
+export const flashcards = pgTable(
+  "flashcards",
+  {
+    id: serial("id").primaryKey(),
+    deckId: integer("deckId").notNull(),
+    front: text("front").notNull(),
+    back: text("back").notNull(),
+    sortOrder: integer("sortOrder").default(0).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("flashcards_deck_idx").on(table.deckId)],
+);
+
+/** Last review of one card by one member. A new review replaces the old result. */
+export const flashcardReviews = pgTable(
+  "flashcard_reviews",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    cardId: integer("cardId").notNull(),
+    deckId: integer("deckId").notNull(),
+    result: text("result", { enum: ["again", "good", "easy"] }).notNull(),
+    reviewedAt: timestamp("reviewedAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("flashcard_reviews_user_card_unique").on(table.userId, table.cardId),
+    index("flashcard_reviews_user_deck_idx").on(table.userId, table.deckId),
+  ],
+);
+
+/* ------------------------------------------------- Kahoot-style discovery */
+
+/** A Kahoot-style quiz that is hosted on Kahoot. Discovery only, no Kahoot API. */
+export const kahootQuizzes = pgTable(
+  "kahoot_quizzes",
+  {
+    id: serial("id").primaryKey(),
+    ownerId: integer("ownerId").notNull(),
+    title: varchar("title", { length: 160 }).notNull(),
+    topic: varchar("topic", { length: 60 }).notNull(),
+    description: text("description"),
+    url: varchar("url", { length: 500 }).notNull(),
+    level: text("level", { enum: ["beginner", "intermediate", "advanced"] }).default("beginner").notNull(),
+    format: text("format", { enum: ["live", "self_paced"] }).default("live").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("kahoot_quizzes_topic_idx").on(table.topic)],
+);
+
+/** A scheduled play session. The join code is the Kahoot PIN when the host has it. */
+export const kahootSessions = pgTable(
+  "kahoot_sessions",
+  {
+    id: serial("id").primaryKey(),
+    quizId: integer("quizId").notNull(),
+    hostId: integer("hostId").notNull(),
+    joinCode: varchar("joinCode", { length: 16 }),
+    startsAt: timestamp("startsAt").notNull(),
+    capacity: integer("capacity"),
+    notes: text("notes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("kahoot_sessions_starts_idx").on(table.startsAt)],
+);
+
+export const kahootRegistrations = pgTable(
+  "kahoot_registrations",
+  {
+    id: serial("id").primaryKey(),
+    sessionId: integer("sessionId").notNull(),
+    userId: integer("userId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("kahoot_registrations_pair_unique").on(table.sessionId, table.userId)],
+);
+
+/* --------------------------------------------------------- File attachments */
+
+/**
+ * App-controlled attachment metadata. Every upload starts in `quarantined`
+ * because no virus scanner is connected. Only `approved` rows are served.
+ */
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: serial("id").primaryKey(),
+    ownerId: integer("ownerId").notNull(),
+    targetType: text("targetType", { enum: ["post", "comment", "message", "project", "lesson", "support"] }).notNull(),
+    targetId: integer("targetId"),
+    fileName: varchar("fileName", { length: 255 }).notNull(),
+    contentType: varchar("contentType", { length: 120 }).notNull(),
+    byteSize: integer("byteSize").notNull(),
+    storageKey: varchar("storageKey", { length: 500 }).notNull(),
+    sha256: varchar("sha256", { length: 64 }).notNull(),
+    status: text("status", { enum: ["quarantined", "approved", "blocked"] }).default("quarantined").notNull(),
+    reviewedBy: integer("reviewedBy"),
+    reviewedAt: timestamp("reviewedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    index("attachments_target_idx").on(table.targetType, table.targetId),
+    index("attachments_owner_idx").on(table.ownerId),
+    index("attachments_status_idx").on(table.status),
+  ],
+);
+
+export type Attachment = typeof attachments.$inferSelect;
+
+/* --------------------------------------------------------------- Discord */
+
+export const discordConnections = pgTable(
+  "discord_connections",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    discordUserId: varchar("discordUserId", { length: 32 }).notNull(),
+    username: varchar("username", { length: 80 }).notNull(),
+    guildId: varchar("guildId", { length: 32 }),
+    guildName: varchar("guildName", { length: 120 }),
+    encryptedAccessToken: text("encryptedAccessToken").notNull(),
+    encryptedRefreshToken: text("encryptedRefreshToken"),
+    expiresAt: timestamp("expiresAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("discord_connections_user_unique").on(table.userId),
+    uniqueIndex("discord_connections_identity_unique").on(table.discordUserId),
+  ],
+);
+
+export const discordOAuthStates = pgTable(
+  "discord_oauth_states",
+  {
+    id: serial("id").primaryKey(),
+    stateHash: varchar("stateHash", { length: 64 }).notNull(),
+    userId: integer("userId").notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    consumedAt: timestamp("consumedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("discord_oauth_state_unique").on(table.stateHash)],
+);
+
+/** One mirror from a Commons channel to a Discord channel. */
+export const discordBridges = pgTable(
+  "discord_bridges",
+  {
+    id: serial("id").primaryKey(),
+    channelId: integer("channelId").notNull(),
+    discordChannelId: varchar("discordChannelId", { length: 32 }).notNull(),
+    createdBy: integer("createdBy").notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("discord_bridges_channel_unique").on(table.channelId)],
+);
+
+/** Outgoing bridge messages. A worker or bot reads this queue. */
+export const discordRelayQueue = pgTable(
+  "discord_relay_queue",
+  {
+    id: serial("id").primaryKey(),
+    bridgeId: integer("bridgeId").notNull(),
+    messageId: integer("messageId").notNull(),
+    status: text("status", { enum: ["pending", "sent", "failed"] }).default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("discord_relay_message_unique").on(table.messageId),
+    index("discord_relay_status_idx").on(table.status),
+  ],
+);
+
+/* -------------------------------------------------- GitHub Developer Hub */
+
+export const githubWebhookDeliveries = pgTable(
+  "github_webhook_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    deliveryId: varchar("deliveryId", { length: 64 }).notNull(),
+    event: varchar("event", { length: 60 }).notNull(),
+    action: varchar("action", { length: 60 }),
+    repoFullName: varchar("repoFullName", { length: 200 }),
+    projectId: integer("projectId"),
+    status: text("status", { enum: ["processed", "ignored", "failed"] }).notNull(),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("github_webhook_delivery_unique").on(table.deliveryId),
+    index("github_webhook_delivery_project_idx").on(table.projectId),
+  ],
+);
+
+export const githubPullRequests = pgTable(
+  "github_pull_requests",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("projectId").notNull(),
+    number: integer("number").notNull(),
+    title: varchar("title", { length: 300 }).notNull(),
+    state: text("state", { enum: ["open", "closed", "merged"] }).default("open").notNull(),
+    author: varchar("author", { length: 80 }),
+    htmlUrl: varchar("htmlUrl", { length: 500 }),
+    headRef: varchar("headRef", { length: 200 }),
+    baseRef: varchar("baseRef", { length: 200 }),
+    githubCreatedAt: timestamp("githubCreatedAt"),
+    githubUpdatedAt: timestamp("githubUpdatedAt"),
+  },
+  (table) => [uniqueIndex("github_pull_requests_project_number_unique").on(table.projectId, table.number)],
+);
+
+export const githubIssues = pgTable(
+  "github_issues",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("projectId").notNull(),
+    number: integer("number").notNull(),
+    title: varchar("title", { length: 300 }).notNull(),
+    state: text("state", { enum: ["open", "closed"] }).default("open").notNull(),
+    author: varchar("author", { length: 80 }),
+    labels: varchar("labels", { length: 300 }),
+    htmlUrl: varchar("htmlUrl", { length: 500 }),
+    githubCreatedAt: timestamp("githubCreatedAt"),
+    githubUpdatedAt: timestamp("githubUpdatedAt"),
+  },
+  (table) => [uniqueIndex("github_issues_project_number_unique").on(table.projectId, table.number)],
+);
+
+/** Project task board. Cards can link to a GitHub issue or pull request. */
+export const kanbanCards = pgTable(
+  "kanban_cards",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("projectId").notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: text("body"),
+    column: text("column", { enum: ["backlog", "todo", "in_progress", "review", "done"] }).default("backlog").notNull(),
+    issueNumber: integer("issueNumber"),
+    prNumber: integer("prNumber"),
+    sortOrder: integer("sortOrder").default(0).notNull(),
+    createdBy: integer("createdBy").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [index("kanban_cards_project_idx").on(table.projectId, table.column)],
+);
+
+export type KanbanCard = typeof kanbanCards.$inferSelect;

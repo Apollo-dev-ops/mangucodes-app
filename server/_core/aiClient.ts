@@ -1,0 +1,134 @@
+import { invokeNvidiaChat, isNvidiaConfigured, type AssistantResult, type AssistantUsage } from "./nvidia";
+import { sanitizeOutput } from "./aiGuard";
+import { detectInjection, classifyPolicy, sanitizeForModel } from "../aiSecurity";
+import type { Message } from "./llm";
+
+export type AiFailureCode =
+  | "not_configured"
+  | "rate_limited"
+  | "blocked"
+  | "unavailable"
+  | "empty_response"
+  | "truncated";
+
+export class AiFailure extends Error {
+  code: AiFailureCode;
+  retryable: boolean;
+  status?: number;
+
+  constructor(code: AiFailureCode, message: string, options: { retryable?: boolean; status?: number } = {}) {
+    super(message);
+    this.name = "AiFailure";
+    this.code = code;
+    this.retryable = options.retryable ?? false;
+    this.status = options.status;
+  }
+}
+
+/** Shown when every recovery attempt fails. Never an empty bubble. */
+export const AI_FALLBACK_MESSAGE =
+  "The AI coach could not finish an answer this time. Your code and judge result are safe. " +
+  "Please try again in a moment.";
+
+export type AssistantOutcome = {
+  content: string;
+  model: string;
+  usage: AssistantUsage;
+  truncated: boolean;
+  /** True when the fallback text above was used instead of a model answer. */
+  fallbackUsed: boolean;
+  attempts: number;
+  latencyMs: number;
+};
+
+export type AssistantRequest = {
+  messages: Message[];
+  maxTokens?: number;
+  enableThinking?: boolean;
+  temperature?: number;
+  /** Label used in server logs. Never contains user content. */
+  label: string;
+  /** Receive the sanitised answer text as it arrives. Reasoning is never sent here. */
+  onDelta?: (delta: string, cumulative: string) => void;
+  /** Stop the model call when the user presses Stop. */
+  signal?: AbortSignal;
+};
+
+/**
+ * Run one assistant turn. Empty or blocked answers become the fallback message
+ * so the UI never shows a blank reply. Private reasoning is dropped here.
+ */
+export async function runAssistant(request: AssistantRequest): Promise<AssistantOutcome> {
+  if (!isNvidiaConfigured()) {
+    throw new AiFailure("not_configured", "The AI assistant is not configured yet.");
+  }
+
+  // Security gateway: inspect untrusted input.
+  const userInput = request.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
+  if (detectInjection(userInput) || classifyPolicy(userInput) === "block") {
+    throw new AiFailure("blocked", "This request is not allowed.", { retryable: false });
+  }
+
+  let result: AssistantResult;
+  try {
+    result = await invokeNvidiaChat({
+      messages: request.messages,
+      maxTokens: request.maxTokens,
+      enableThinking: request.enableThinking,
+      temperature: request.temperature,
+      signal: request.signal,
+      onDelta: request.onDelta
+        ? (delta, cumulative) => request.onDelta?.(sanitizeOutput(delta), sanitizeOutput(cumulative))
+        : undefined,
+    });
+  } catch (error) {
+    throw new AiFailure("unavailable", "The AI service is unavailable right now.", {
+      retryable: true,
+      status: (error as Error & { status?: number }).status,
+    });
+  }
+
+  const content = sanitizeOutput(result.content).trim();
+
+  if (!content) {
+    console.warn("[ai] no usable answer", {
+      label: request.label,
+      finishReason: result.finishReason,
+      truncated: result.truncated,
+      attempts: result.attempts,
+      completionTokens: result.usage.completionTokens,
+      reasoningTokens: result.usage.reasoningTokens,
+      latencyMs: result.latencyMs,
+    });
+    return {
+      content: AI_FALLBACK_MESSAGE,
+      model: result.model,
+      usage: result.usage,
+      truncated: result.truncated,
+      fallbackUsed: true,
+      attempts: result.attempts,
+      latencyMs: result.latencyMs,
+    };
+  }
+
+  console.info("[ai] reply", {
+    label: request.label,
+    model: result.model,
+    attempts: result.attempts,
+    promptTokens: result.usage.promptTokens,
+    completionTokens: result.usage.completionTokens,
+    reasoningTokens: result.usage.reasoningTokens,
+    truncated: result.truncated,
+    latencyMs: result.latencyMs,
+  });
+
+  return {
+    content,
+    model: result.model,
+    usage: result.usage,
+    truncated: result.truncated,
+    fallbackUsed: false,
+    attempts: result.attempts,
+    latencyMs: result.latencyMs,
+  };
+}

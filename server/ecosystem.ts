@@ -1,0 +1,521 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, asc, count, desc, eq, inArray, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+
+import {
+  attachments,
+  channels,
+  discordBridges,
+  discordConnections,
+  discordOAuthStates,
+  discordRelayQueue,
+  githubIssues,
+  githubPullRequests,
+  githubWebhookDeliveries,
+  kanbanCards,
+  messages,
+  posts,
+  projects,
+  supportTickets,
+} from "../drizzle/schema";
+import { ENV } from "./_core/env";
+import { getGithubConfigurationStatus, getGithubConnectionStatus, encryptGithubSecret, decryptGithubSecret } from "./_core/github";
+import { isNvidiaConfigured } from "./_core/nvidia";
+import { getDb } from "./db";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+
+type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+
+async function requireDb(): Promise<Db> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database is not available." });
+  return db;
+}
+
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+// Files travel as base64 inside a JSON body capped at 50 MB, so a 30 MB file
+// (about 40 MB after base64) still fits. Videos and audio need this extra room.
+const MAX_MEDIA_UPLOAD_BYTES = 30 * 1024 * 1024;
+const ALLOWED_CONTENT_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/heic",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "video/3gpp",
+  "video/x-m4v",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/ogg",
+  "audio/webm",
+  "audio/3gpp",
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "application/json",
+  "application/zip",
+]);
+
+function isMediaType(contentType: string) {
+  return contentType.startsWith("video/") || contentType.startsWith("audio/");
+}
+
+function maxBytesFor(contentType: string) {
+  return isMediaType(contentType) ? MAX_MEDIA_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
+}
+
+function storageConfigured() {
+  return Boolean(ENV.forgeApiUrl && ENV.forgeApiKey);
+}
+
+/* -------------------------------------------------------------- Attachments */
+
+export const attachmentsRouter = router({
+  config: publicProcedure.query(() => ({
+    configured: storageConfigured(),
+    maxBytes: MAX_UPLOAD_BYTES,
+    maxMediaBytes: MAX_MEDIA_UPLOAD_BYTES,
+    contentTypes: Array.from(ALLOWED_CONTENT_TYPES),
+    scanning: "none",
+    note: "Every upload stays quarantined until an administrator approves it. No virus scanner is connected.",
+  })),
+
+  upload: protectedProcedure
+    .input(
+      z.object({
+        targetType: z.enum(["post", "comment", "message", "project", "lesson", "support"]),
+        targetId: z.number().int().optional(),
+        fileName: z.string().trim().min(1).max(255),
+        contentType: z.string().trim().min(3).max(120),
+        dataBase64: z.string().min(1),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      if (!storageConfigured()) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "File storage is not configured. Ask an administrator to set the storage keys." });
+      }
+      if (!ALLOWED_CONTENT_TYPES.has(input.contentType)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "That file type is not allowed. Use an image, video, audio, PDF, plain text, markdown, JSON or ZIP file.",
+        });
+      }
+      let buffer: Buffer;
+      try {
+        buffer = Buffer.from(input.dataBase64, "base64");
+      } catch {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "The file data is not valid." });
+      }
+      if (!buffer.length) throw new TRPCError({ code: "BAD_REQUEST", message: "The file is empty." });
+      const limitBytes = maxBytesFor(input.contentType);
+      if (buffer.length > limitBytes) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: isMediaType(input.contentType) ? "The video or audio file is larger than 30 MB." : "The file is larger than 20 MB.",
+        });
+      }
+
+      // Only the owner of the target may attach a file to it.
+      if (input.targetType === "post" && input.targetId) {
+        const rows = await db.select({ userId: posts.userId }).from(posts).where(eq(posts.id, input.targetId)).limit(1);
+        if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own post." });
+      } else if (input.targetType === "project" && input.targetId) {
+        const rows = await db.select({ userId: projects.userId }).from(projects).where(eq(projects.id, input.targetId)).limit(1);
+        if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own project." });
+      } else if (input.targetType === "message" && input.targetId) {
+        const rows = await db.select({ authorId: messages.authorId }).from(messages).where(eq(messages.id, input.targetId)).limit(1);
+        if (!rows[0] || rows[0].authorId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own message." });
+      } else if (input.targetType === "support" && input.targetId) {
+        const rows = await db.select({ userId: supportTickets.userId }).from(supportTickets).where(eq(supportTickets.id, input.targetId)).limit(1);
+        if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own ticket." });
+      } else if (input.targetType === "lesson") {
+        if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can attach lesson files." });
+      }
+
+      const sha256 = createHash("sha256").update(buffer).digest("hex");
+      const safeName = input.fileName.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "file";
+      let stored: { key: string };
+      try {
+        const { storagePut } = await import("./storage");
+        stored = await storagePut(`attachments/${ctx.user.id}/${sha256.slice(0, 16)}-${safeName}`, buffer, input.contentType);
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The file could not be stored. Try again later." });
+      }
+      const [inserted] = await db
+        .insert(attachments)
+        .values({
+          ownerId: ctx.user.id,
+          targetType: input.targetType,
+          targetId: input.targetId ?? null,
+          fileName: input.fileName.slice(0, 255),
+          contentType: input.contentType,
+          byteSize: buffer.length,
+          storageKey: stored.key,
+          sha256,
+          status: "quarantined",
+        })
+        .returning();
+      return { id: inserted.id, status: inserted.status };
+    }),
+
+  list: publicProcedure.input(z.object({ targetType: z.enum(["post", "comment", "message", "project", "lesson", "support"]), targetId: z.number().int() })).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const rows = await db
+      .select()
+      .from(attachments)
+      .where(and(eq(attachments.targetType, input.targetType), eq(attachments.targetId, input.targetId), or(eq(attachments.status, "approved"), eq(attachments.ownerId, ctx.user?.id ?? -1))!))
+      .orderBy(asc(attachments.createdAt));
+    return rows.map((row) => ({
+      id: row.id,
+      fileName: row.fileName,
+      contentType: row.contentType,
+      byteSize: row.byteSize,
+      status: row.status,
+      mine: row.ownerId === ctx.user?.id,
+      createdAt: row.createdAt,
+    }));
+  }),
+
+  reviewQueue: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can review files." });
+    const db = await requireDb();
+    return db.select().from(attachments).where(eq(attachments.status, "quarantined")).orderBy(asc(attachments.createdAt)).limit(100);
+  }),
+
+  review: protectedProcedure.input(z.object({ id: z.number().int(), approve: z.boolean() })).mutation(async ({ ctx, input }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can review files." });
+    const db = await requireDb();
+    const rows = await db.select().from(attachments).where(eq(attachments.id, input.id)).limit(1);
+    if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "File not found." });
+    await db.update(attachments).set({ status: input.approve ? "approved" : "blocked", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(attachments.id, input.id));
+    return { status: input.approve ? "approved" : "blocked" };
+  }),
+
+  download: protectedProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const rows = await db.select().from(attachments).where(eq(attachments.id, input.id)).limit(1);
+    const row = rows[0];
+    if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "File not found." });
+    const admin = ctx.user.role === "admin";
+    if (row.status !== "approved" && !admin) throw new TRPCError({ code: "FORBIDDEN", message: "This file is still under review." });
+    if (!storageConfigured()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "File storage is not configured." });
+    const { storageGetSignedUrl } = await import("./storage");
+    const url = await storageGetSignedUrl(row.storageKey);
+    return { url, fileName: row.fileName, contentType: row.contentType };
+  }),
+});
+
+/* ------------------------------------------------------- GitHub Developer Hub */
+
+async function projectForViewer(db: Db, projectId: number, userId: number | null) {
+  const rows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+  const project = rows[0];
+  if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+  const isOwner = userId === project.userId;
+  const isPublicRepo = project.githubRepoVisibility === "public";
+  if (!isOwner && !isPublicRepo) throw new TRPCError({ code: "FORBIDDEN", message: "This repository board belongs to the project owner." });
+  return { project, isOwner };
+}
+
+export const developerRouter = router({
+  overview: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    const rows = await db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.userId, ctx.user.id)))
+      .orderBy(desc(projects.updatedAt));
+    const linked = rows.filter((row) => row.githubRepoId);
+    if (!linked.length) return { projects: [], webhook: { configured: Boolean(process.env.GITHUB_WEBHOOK_SECRET?.trim()) } };
+    const ids = linked.map((row) => row.id);
+    const [prs, issues, cards, deliveries] = await Promise.all([
+      db.select({ projectId: githubPullRequests.projectId, c: count() }).from(githubPullRequests).where(inArray(githubPullRequests.projectId, ids)).groupBy(githubPullRequests.projectId),
+      db.select({ projectId: githubIssues.projectId, c: count() }).from(githubIssues).where(inArray(githubIssues.projectId, ids)).groupBy(githubIssues.projectId),
+      db.select({ projectId: kanbanCards.projectId, c: count() }).from(kanbanCards).where(inArray(kanbanCards.projectId, ids)).groupBy(kanbanCards.projectId),
+      db.select({ projectId: githubWebhookDeliveries.projectId, c: count() }).from(githubWebhookDeliveries).where(inArray(githubWebhookDeliveries.projectId, ids)).groupBy(githubWebhookDeliveries.projectId),
+    ]);
+    const asMap = (rows: Array<{ projectId: number | null; c: number }>) => new Map(rows.filter((row) => row.projectId !== null).map((row) => [row.projectId as number, Number(row.c)]));
+    const prMap = asMap(prs);
+    const issueMap = asMap(issues);
+    const cardMap = asMap(cards);
+    const deliveryMap = asMap(deliveries);
+    return {
+      projects: linked.map((project) => ({
+        id: project.id,
+        slug: project.slug,
+        title: project.title,
+        repoOwner: project.githubRepoOwner,
+        repoName: project.githubRepoName,
+        visibility: project.githubRepoVisibility,
+        pullRequests: prMap.get(project.id) ?? 0,
+        issues: issueMap.get(project.id) ?? 0,
+        cards: cardMap.get(project.id) ?? 0,
+        deliveries: deliveryMap.get(project.id) ?? 0,
+      })),
+      webhook: { configured: Boolean(process.env.GITHUB_WEBHOOK_SECRET?.trim()) },
+    };
+  }),
+
+  pullRequests: protectedProcedure.input(z.object({ projectId: z.number().int() })).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    await projectForViewer(db, input.projectId, ctx.user.id);
+    return db.select().from(githubPullRequests).where(eq(githubPullRequests.projectId, input.projectId)).orderBy(desc(githubPullRequests.number)).limit(50);
+  }),
+
+  issues: protectedProcedure.input(z.object({ projectId: z.number().int() })).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    await projectForViewer(db, input.projectId, ctx.user.id);
+    return db.select().from(githubIssues).where(eq(githubIssues.projectId, input.projectId)).orderBy(desc(githubIssues.number)).limit(50);
+  }),
+
+  deliveries: protectedProcedure.input(z.object({ projectId: z.number().int() })).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const access = await projectForViewer(db, input.projectId, ctx.user.id);
+    if (!access.isOwner) throw new TRPCError({ code: "FORBIDDEN", message: "Only the project owner can see webhook deliveries." });
+    return db.select().from(githubWebhookDeliveries).where(eq(githubWebhookDeliveries.projectId, input.projectId)).orderBy(desc(githubWebhookDeliveries.createdAt)).limit(30);
+  }),
+
+  kanban: protectedProcedure.input(z.object({ projectId: z.number().int() })).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const access = await projectForViewer(db, input.projectId, ctx.user.id);
+    const cards = await db.select().from(kanbanCards).where(eq(kanbanCards.projectId, input.projectId)).orderBy(asc(kanbanCards.sortOrder), asc(kanbanCards.id));
+    return { isOwner: access.isOwner, cards };
+  }),
+
+  createCard: protectedProcedure
+    .input(z.object({ projectId: z.number().int(), title: z.string().trim().min(2).max(200), body: z.string().trim().max(2000).optional(), column: z.enum(["backlog", "todo", "in_progress", "review", "done"]).default("backlog") }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const access = await projectForViewer(db, input.projectId, ctx.user.id);
+      if (!access.isOwner) throw new TRPCError({ code: "FORBIDDEN", message: "Only the project owner can add cards." });
+      const existing = await db.select({ c: count() }).from(kanbanCards).where(eq(kanbanCards.projectId, input.projectId));
+      const [inserted] = await db
+        .insert(kanbanCards)
+        .values({ projectId: input.projectId, title: input.title, body: input.body ?? null, column: input.column, sortOrder: Number(existing[0]?.c ?? 0), createdBy: ctx.user.id })
+        .returning();
+      return { id: inserted.id };
+    }),
+
+  moveCard: protectedProcedure
+    .input(z.object({ id: z.number().int(), column: z.enum(["backlog", "todo", "in_progress", "review", "done"]) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const rows = await db.select().from(kanbanCards).where(eq(kanbanCards.id, input.id)).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Card not found." });
+      const access = await projectForViewer(db, rows[0].projectId, ctx.user.id);
+      if (!access.isOwner) throw new TRPCError({ code: "FORBIDDEN", message: "Only the project owner can move cards." });
+      await db.update(kanbanCards).set({ column: input.column, updatedAt: new Date() }).where(eq(kanbanCards.id, input.id));
+      return { ok: true };
+    }),
+
+  deleteCard: protectedProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const rows = await db.select().from(kanbanCards).where(eq(kanbanCards.id, input.id)).limit(1);
+    if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Card not found." });
+    const access = await projectForViewer(db, rows[0].projectId, ctx.user.id);
+    if (!access.isOwner) throw new TRPCError({ code: "FORBIDDEN", message: "Only the project owner can remove cards." });
+    await db.delete(kanbanCards).where(eq(kanbanCards.id, input.id));
+    return { ok: true };
+  }),
+});
+
+/* ------------------------------------------------------------------ Discord */
+
+function discordConfig() {
+  const missing: string[] = [];
+  if (!(process.env.DISCORD_CLIENT_ID ?? "").trim()) missing.push("DISCORD_CLIENT_ID");
+  if (!(process.env.DISCORD_CLIENT_SECRET ?? "").trim()) missing.push("DISCORD_CLIENT_SECRET");
+  if (!(process.env.DISCORD_OAUTH_CALLBACK_URL ?? "").trim()) missing.push("DISCORD_OAUTH_CALLBACK_URL");
+  if (!discordEncryptionKey()) missing.push("DISCORD_TOKEN_ENCRYPTION_KEY");
+  return { configured: missing.length === 0, missing };
+}
+
+function discordEncryptionKey(): Buffer | null {
+  const encoded = (process.env.DISCORD_TOKEN_ENCRYPTION_KEY ?? "").trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return null;
+  try {
+    const key = Buffer.from(encoded, "base64");
+    return key.length === 32 && key.toString("base64") === encoded ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+export function discordTokenKey(): Buffer | null {
+  return discordEncryptionKey();
+}
+
+export const discordRouter = router({
+  status: protectedProcedure.query(async ({ ctx }) => {
+    const configuration = discordConfig();
+    const db = await requireDb();
+    const rows = await db.select().from(discordConnections).where(eq(discordConnections.userId, ctx.user.id)).limit(1);
+    return {
+      configured: configuration.configured,
+      missing: configuration.missing,
+      connected: Boolean(rows[0]),
+      username: rows[0]?.username ?? null,
+      guildName: rows[0]?.guildName ?? null,
+      isAdmin: ctx.user.role === "admin",
+    };
+  }),
+
+  startConnect: protectedProcedure.mutation(async ({ ctx }) => {
+    const configuration = discordConfig();
+    if (!configuration.configured) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Discord is not configured yet. Missing: " + configuration.missing.join(", ") + "." });
+    }
+    const db = await requireDb();
+    const state = randomBytes(24).toString("base64url");
+    await db.insert(discordOAuthStates).values({
+      stateHash: createHash("sha256").update(state).digest("hex"),
+      userId: ctx.user.id,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    const url = new URL("https://discord.com/oauth2/authorize");
+    url.searchParams.set("client_id", (process.env.DISCORD_CLIENT_ID ?? "").trim());
+    url.searchParams.set("redirect_uri", (process.env.DISCORD_OAUTH_CALLBACK_URL ?? "").trim());
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "identify");
+    url.searchParams.set("state", state);
+    url.searchParams.set("prompt", "consent");
+    return { url: url.toString() };
+  }),
+
+  unlink: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await requireDb();
+    await db.delete(discordConnections).where(eq(discordConnections.userId, ctx.user.id));
+    return { ok: true };
+  }),
+
+  bridges: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can manage Discord bridges." });
+    const db = await requireDb();
+    const rows = await db
+      .select({ bridge: discordBridges, channel: { id: channels.id, name: channels.name, slug: channels.slug } })
+      .from(discordBridges)
+      .innerJoin(channels, eq(discordBridges.channelId, channels.id))
+      .orderBy(asc(channels.name));
+    return rows;
+  }),
+
+  upsertBridge: protectedProcedure
+    .input(z.object({ channelId: z.number().int(), discordChannelId: z.string().trim().regex(/^\d{5,32}$/, "Use the numeric Discord channel ID."), enabled: z.boolean().default(true) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can manage Discord bridges." });
+      const db = await requireDb();
+      await db
+        .insert(discordBridges)
+        .values({ channelId: input.channelId, discordChannelId: input.discordChannelId, createdBy: ctx.user.id, enabled: input.enabled })
+        .onConflictDoUpdate({ target: discordBridges.channelId, set: { discordChannelId: input.discordChannelId, enabled: input.enabled } });
+      return { ok: true };
+    }),
+
+  removeBridge: protectedProcedure.input(z.object({ channelId: z.number().int() })).mutation(async ({ ctx, input }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can manage Discord bridges." });
+    const db = await requireDb();
+    await db.delete(discordBridges).where(eq(discordBridges.channelId, input.channelId));
+    return { ok: true };
+  }),
+
+});
+
+/** Queue one outgoing Discord message when a bridged channel gets a new message. */
+export async function enqueueDiscordRelay(db: Db, channelId: number, messageId: number) {
+  const bridges = await db.select().from(discordBridges).where(and(eq(discordBridges.channelId, channelId), eq(discordBridges.enabled, true))).limit(1);
+  if (!bridges[0]) return;
+  await db.insert(discordRelayQueue).values({ bridgeId: bridges[0].id, messageId }).onConflictDoNothing();
+}
+
+export const discordCrypto = { encrypt: encryptGithubSecret, decrypt: decryptGithubSecret };
+
+/* --------------------------------------------------------- Connected services */
+
+export const servicesRouter = router({
+  status: protectedProcedure.query(async ({ ctx }) => {
+    const githubConfiguration = getGithubConfigurationStatus();
+    const github = await getGithubConnectionStatus(ctx.user.id).catch(() => null);
+    const discord = discordConfig();
+    const db = await requireDb();
+    const discordRows = await db.select().from(discordConnections).where(eq(discordConnections.userId, ctx.user.id)).limit(1);
+    const judgeUrl = process.env.JUDGE0_URL ?? "https://ce.judge0.com";
+    const services = [
+      {
+        id: "github",
+        name: "GitHub",
+        description: "Repository access, pull requests, issues and the project Kanban board.",
+        configured: githubConfiguration.configured,
+        connected: Boolean(github?.connected),
+        account: github?.githubLogin ? `@${github.githubLogin}` : null,
+        missing: githubConfiguration.missing,
+        note: githubConfiguration.configured ? null : "Set the GitHub App keys and the token encryption key.",
+        href: "github",
+      },
+      {
+        id: "discord",
+        name: "Discord",
+        description: "Mirror Commons channel messages into Discord and link your Discord account.",
+        configured: discord.configured,
+        connected: discordRows.length > 0,
+        account: discordRows[0]?.username ? `@${discordRows[0].username}` : null,
+        missing: discord.missing,
+        note: discord.configured ? null : "Set the Discord OAuth keys, callback URL and token encryption key.",
+        href: "discord",
+      },
+      {
+        id: "storage",
+        name: "File storage",
+        description: "Uploads for post, project, message and lesson attachments.",
+        configured: storageConfigured(),
+        connected: storageConfigured(),
+        account: null,
+        missing: storageConfigured() ? [] : ["BUILT_IN_FORGE_API_URL", "BUILT_IN_FORGE_API_KEY"],
+        note: "No virus scanner is connected. Uploads wait in quarantine.",
+        href: "storage",
+      },
+      {
+        id: "ai",
+        name: "AI coach",
+        description: "Hint, review and explain modes in Practice and the assistant.",
+        configured: isNvidiaConfigured(),
+        connected: isNvidiaConfigured(),
+        account: null,
+        missing: isNvidiaConfigured() ? [] : ["NVIDIA_API_KEY"],
+        note: null,
+        href: "ai",
+      },
+      {
+        id: "voice",
+        name: "Voice rooms",
+        description: "Study rooms and pair-programming sessions.",
+        configured: Boolean(ENV.livekitUrl && ENV.livekitApiKey && ENV.livekitApiSecret),
+        connected: Boolean(ENV.livekitUrl && ENV.livekitApiKey && ENV.livekitApiSecret),
+        account: null,
+        missing: ENV.livekitUrl ? [] : ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"],
+        note: null,
+        href: "voice",
+      },
+      {
+        id: "judge",
+        name: "Code judge",
+        description: "Runs practice submissions against hidden tests.",
+        configured: true,
+        connected: true,
+        account: judgeUrl,
+        missing: [],
+        note: process.env.JUDGE0_URL ? null : "Uses the public Judge0 endpoint. Set JUDGE0_URL for your own runner.",
+        href: "judge",
+      },
+    ];
+    return { services };
+  }),
+});
