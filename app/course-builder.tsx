@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { startTransition, useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, Chip, Field, LoadingView, Screen, Txt } from "@/components/kit";
@@ -31,11 +31,13 @@ export default function CourseBuilderScreen() {
   useEffect(() => {
     const course = existing.data?.course;
     if (!course) return;
-    setCourseId(course.id);
-    setTitle(course.title);
-    setSummary(course.summary);
-    setDescription(course.description ?? "");
-    setLevel(course.level);
+    startTransition(() => {
+      setCourseId(course.id);
+      setTitle(course.title);
+      setSummary(course.summary);
+      setDescription(course.description ?? "");
+      setLevel(course.level);
+    });
   }, [existing.data?.course]);
 
   const create = trpc.courses.create.useMutation();
@@ -43,6 +45,8 @@ export default function CourseBuilderScreen() {
   const attach = trpc.courses.attachPath.useMutation();
   const detach = trpc.courses.detachPath.useMutation();
   const publish = trpc.courses.publish.useMutation();
+  const submitReview = trpc.courses.submitForReview.useMutation();
+  const approve = trpc.courses.approve.useMutation();
 
   const refresh = () => {
     void utils.courses.mine.invalidate();
@@ -71,7 +75,10 @@ export default function CourseBuilderScreen() {
   }
 
   const attached = new Set((existing.data?.paths ?? []).map((path) => path.id));
-  const isPublished = existing.data?.course.status === "published";
+  const status = existing.data?.course.status ?? "draft";
+  const isPublished = status === "published";
+  const inReview = status === "review";
+  const canApprove = Boolean(existing.data?.canApprove);
 
   const save = async () => {
     setError(null);
@@ -97,7 +104,7 @@ export default function CourseBuilderScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label={isPublished ? "PUBLISHED" : "DRAFT"} tone={isPublished ? "success" : "warning"} />} />
+      <BackBar right={<Chip label={isPublished ? "PUBLISHED" : inReview ? "IN REVIEW" : "DRAFT"} tone={isPublished ? "success" : "warning"} />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>COURSE BUILDER</Txt>
         <Txt variant="title" style={{ marginTop: 4 }}>{courseId ? "Edit course" : "New course"}</Txt>
@@ -155,6 +162,52 @@ export default function CourseBuilderScreen() {
             })}
           </View>
         </Card>
+
+        {courseId && !isPublished && !inReview ? (
+          <Button
+            title="Submit for review"
+            variant="outline"
+            icon="send"
+            onPress={() => {
+              submitReview.mutate(
+                { id: courseId },
+                {
+                  onSuccess: () => {
+                    setNotice("Course sent for review. A mentor or administrator can approve it.");
+                    refresh();
+                    if (slug) void utils.courses.detail.invalidate({ slug });
+                  },
+                  onError: (mutationError) => setError(mutationError.message),
+                },
+              );
+            }}
+            loading={submitReview.isPending}
+            style={{ marginTop: 10 }}
+          />
+        ) : null}
+
+        {courseId && inReview && canApprove ? (
+          <Button
+            title="Approve and publish"
+            variant="lime"
+            icon="check-circle"
+            style={{ marginTop: 18 }}
+            onPress={() => {
+              approve.mutate(
+                { id: courseId },
+                {
+                  onSuccess: () => {
+                    setNotice("Course approved and published.");
+                    refresh();
+                    if (slug) void utils.courses.detail.invalidate({ slug });
+                  },
+                  onError: (mutationError) => setError(mutationError.message),
+                },
+              );
+            }}
+            loading={approve.isPending}
+          />
+        ) : null}
 
         {courseId ? (
           <Button

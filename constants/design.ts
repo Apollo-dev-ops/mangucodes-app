@@ -1,47 +1,73 @@
-/** ManguCodes visual aliases; runtime UI uses semantic theme tokens from theme.config.js. */
+/**
+ * ManguCodes 2.0 design tokens.
+ * Semantic colours live in theme.config.js and expose light/dark values.
+ * This file holds static light aliases (kept for legacy consumers), fonts,
+ * spacing, radius, typography and motion scales used by every screen.
+ */
 export const C = {
-  ink: "#192235",
-  inkSoft: "#56647A",
-  paper: "#F5F7FB",
+  ink: "#08080B",
+  inkSoft: "#616164",
+  paper: "#F1F4F7",
   cream: "#FFFFFF",
   white: "#FFFFFF",
-  lime: "#5366E8",
-  limeSoft: "#E9EDF4",
-  cobalt: "#5366E8",
-  cobaltSoft: "#E9EDF4",
-  muted: "#8490A3",
-  faint: "#8490A3",
-  line: "#DDE3ED",
-  lineDark: "#E9EDF4",
-  code: "#192235",
+  lime: "#1525C5",
+  limeSoft: "#E9ECFF",
+  cobalt: "#1525C5",
+  cobaltSoft: "#E9ECFF",
+  muted: "#7C8E9C",
+  faint: "#7C8E9C",
+  line: "#D9DEE7",
+  lineDark: "#D9DEE7",
+  code: "#15161D",
   codeText: "#F1F4FA",
-  red: "#D34F5C",
-  redSoft: "#FBE8EB",
-  amber: "#B77932",
-  amberSoft: "#FBF1DF",
-  green: "#168B69",
-  greenSoft: "#E4F5EF",
-  terracotta: "#7869D9",
-  ochre: "#B77932",
+  red: "#B84754",
+  redSoft: "#F9E6E9",
+  amber: "#A66A19",
+  amberSoft: "#F8EDDD",
+  green: "#19765E",
+  greenSoft: "#E2F2EC",
+  terracotta: "#135E71",
+  ochre: "#A66A19",
 } as const;
 
 export const F = {
   display: "SpaceGrotesk_700Bold",
+  displayMedium: "SpaceGrotesk_500Medium",
   displayLight: "SpaceGrotesk_400Regular",
   serif: "SpaceGrotesk_600SemiBold",
-  italic: "SpaceGrotesk_400Regular",
-  sans: "Inter_600SemiBold",
-  sansRegular: "Inter_400Regular",
-  sansBold: "Inter_600SemiBold",
-  sansHeavy: "Inter_700Bold",
+  italic: "SpaceGrotesk_500Medium",
+  sans: "DMSans_600SemiBold",
+  sansRegular: "DMSans_400Regular",
+  sansMedium: "DMSans_500Medium",
+  sansBold: "DMSans_600SemiBold",
+  sansHeavy: "DMSans_700Bold",
   mono: "JetBrainsMono_400Regular",
   monoMedium: "JetBrainsMono_500Medium",
   monoBold: "JetBrainsMono_700Bold",
 } as const;
 
-export const SPACE = { xxs: 4, xs: 8, sm: 13, md: 21, lg: 34, xl: 55, xxl: 89 } as const;
+/** Spacing scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. */
+export const SPACE = { xxs: 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32, xxl: 48, xxxl: 64 } as const;
+export const SPACING = [0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64] as const;
+
+/** Corner radii: small 6, medium 10, large 14, extra large 18, pill 999. */
+export const RADIUS = { sm: 6, md: 10, lg: 14, xl: 18, pill: 999 } as const;
+
+/** Typography scale. Each entry is size / line height in px. */
+export const TYPE = {
+  display: { fontSize: 32, lineHeight: 40 },
+  h1: { fontSize: 28, lineHeight: 36 },
+  h2: { fontSize: 24, lineHeight: 32 },
+  h3: { fontSize: 20, lineHeight: 28 },
+  h4: { fontSize: 18, lineHeight: 26 },
+  bodyLarge: { fontSize: 16, lineHeight: 24 },
+  body: { fontSize: 14, lineHeight: 22 },
+  bodySmall: { fontSize: 12, lineHeight: 18 },
+  label: { fontSize: 10, lineHeight: 14 },
+  code: { fontSize: 13, lineHeight: 20 },
+} as const;
+
 export const MOTION = { fast: 120, control: 160, surface: 220, page: 320 } as const;
-export const RADIUS = { sm: 8, md: 13, lg: 21, xl: 34, pill: 999 } as const;
 
 export type AvatarSpec = { emoji: string; bg: string };
 

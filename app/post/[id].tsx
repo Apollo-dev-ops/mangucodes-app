@@ -112,10 +112,10 @@ export default function PostScreen() {
           <View style={styles.voteBar}>
             <Pressable
               onPress={() => (user ? vote.mutate({ postId, value: myVote === 1 ? 0 : 1 }) : router.push("/welcome"))}
-              style={({ pressed }) => [styles.voteButton, myVote === 1 && { backgroundColor: C.lime, borderColor: C.ink }, pressed && { opacity: 0.7 }]}
+              style={({ pressed }) => [styles.voteButton, myVote === 1 && { backgroundColor: C.lime, borderColor: C.lime }, pressed && { opacity: 0.7 }]}
             >
-              <Feather name="arrow-up" size={16} color={C.ink} />
-              <Txt variant="monoSm">{voteCount}</Txt>
+              <Feather name="arrow-up" size={16} color={myVote === 1 ? C.onAccent : C.ink} />
+              <Txt variant="monoSm" color={myVote === 1 ? C.onAccent : C.ink}>{voteCount}</Txt>
             </Pressable>
             <Pressable
               onPress={() => (user ? vote.mutate({ postId, value: myVote === -1 ? 0 : -1 }) : router.push("/welcome"))}
@@ -192,7 +192,7 @@ export default function PostScreen() {
             }}
             style={({ pressed }) => [styles.send, (!comment.trim() || addComment.isPending) && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}
           >
-            <Feather name="arrow-up" size={19} color={C.ink} />
+            <Feather name="arrow-up" size={19} color={C.onAccent} />
           </Pressable>
         </View>
       </KeyboardAvoidingView>

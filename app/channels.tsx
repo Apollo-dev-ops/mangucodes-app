@@ -1,11 +1,11 @@
-import { useDesignColors } from "@/hooks/use-design-colors";
-import { useResponsive } from "@/hooks/use-responsive";
-import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
-import { BackBar, Button, Card, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
+import { ScrollView, View } from "react-native";
+
+import { BackBar, Button, Card, EmptyState, ErrorView, Field, ListRow, LoadingView, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { useDesignColors } from "@/hooks/use-design-colors";
+import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
 
 export default function ChannelsScreen() {
@@ -17,6 +17,7 @@ export default function ChannelsScreen() {
   const [slug, setSlug] = useState("");
   const channels = trpc.commons.channels.list.useQuery();
   const create = trpc.commons.channels.create.useMutation({ onSuccess: () => { setName(""); setSlug(""); channels.refetch(); } });
+  const gutter = responsive.isMobile ? 16 : 24;
 
   if (channels.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading channels" /></Screen>;
   if (channels.isError) return <Screen responsive={responsive}><BackBar /><ErrorView message="Could not load channels." onRetry={() => channels.refetch()} /></Screen>;
@@ -24,37 +25,47 @@ export default function ChannelsScreen() {
   return (
     <Screen responsive={responsive}>
       <BackBar />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        <Txt variant="label" color={C.cobalt}>Commons</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Channels.</Txt>
-        <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Persistent spaces for conversation.</Txt>
+        <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6 }}>Persistent spaces for conversation.</Txt>
 
         {user ? (
-          <Card style={{ marginTop: 16, padding: 14 }}>
-            <Txt variant="bodyBold">Create a channel</Txt>
-            <TextInput value={name} onChangeText={setName} placeholder="Name" placeholderTextColor={C.faint} style={{ marginTop: 8, borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.white }} />
-            <TextInput value={slug} onChangeText={setSlug} placeholder="slug" placeholderTextColor={C.faint} style={{ marginTop: 8, borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.white }} />
-            <Button title="Create" small style={{ marginTop: 10, alignSelf: "flex-start" }} loading={create.isPending} onPress={() => { if (name.trim() && slug.trim()) create.mutate({ name: name.trim(), slug: slug.trim() }); }} />
+          <Card style={{ marginTop: 18 }}>
+            <Txt variant="h4">Create a channel</Txt>
+            <View style={{ gap: 12, marginTop: 12 }}>
+              <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. robotics" />
+              <Field label="Slug" value={slug} onChangeText={setSlug} placeholder="robotics" autoCapitalize="none" />
+              <Button
+                title="Create channel"
+                small
+                icon="plus"
+                style={{ alignSelf: "flex-start" }}
+                loading={create.isPending}
+                onPress={() => { if (name.trim() && slug.trim()) create.mutate({ name: name.trim(), slug: slug.trim() }); }}
+              />
+            </View>
           </Card>
         ) : null}
 
-        <View style={{ gap: 10, marginTop: 16 }}>
+        <View style={{ marginTop: 18 }}>
           {(channels.data ?? []).length === 0 ? (
-            <Card><Txt variant="bodyBold">No channels yet.</Txt></Card>
-          ) : (channels.data ?? []).map((ch) => (
-            <Pressable key={ch.id} onPress={() => router.push(`/channel?id=${ch.id}`)}>
-              <Card style={{ padding: 13 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <View style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}><Feather name="hash" size={15} color={C.cobalt} /></View>
-                  <View style={{ flex: 1 }}>
-                    <Txt variant="bodyBold">{ch.name}</Txt>
-                    {ch.description ? <Txt variant="caption" color={C.muted} style={{ marginTop: 3 }}>{ch.description}</Txt> : null}
-                  </View>
-                  <Feather name="chevron-right" size={18} color={C.faint} />
+            <EmptyState icon="hash" title="No channels yet." body="Create the first channel for your club." />
+          ) : (
+            <Card padded={false}>
+              {(channels.data ?? []).map((ch, index) => (
+                <View key={ch.id} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
+                  <ListRow
+                    icon="hash"
+                    title={ch.name}
+                    subtitle={ch.description ?? undefined}
+                    onPress={() => router.push(`/channel?id=${ch.id}`)}
+                    style={{ borderRadius: 0 }}
+                  />
                 </View>
-              </Card>
-            </Pressable>
-          ))}
+              ))}
+            </Card>
+          )}
         </View>
       </ScrollView>
     </Screen>

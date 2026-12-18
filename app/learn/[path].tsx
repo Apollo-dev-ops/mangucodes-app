@@ -1,5 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
-import { C, RADIUS } from "@/constants/design";
+import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -9,8 +9,6 @@ import { Pressable, ScrollView, View } from "react-native";
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, ProgressBar, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
-
-const ACCENTS: Record<string, string> = { lime: C.lime, cobalt: C.cobalt, amber: C.amber, ink: C.ink };
 
 export default function PathScreen() {
   const C = useDesignColors();
@@ -46,7 +44,7 @@ export default function PathScreen() {
   }
 
   const data = query.data;
-  const accent = ACCENTS[data.accent] ?? C.cobalt;
+  const accent = C.cobalt;
   const next = data.lessons.find((lesson) => !lesson.done) ?? data.lessons[0];
 
   return (
@@ -105,8 +103,8 @@ export default function PathScreen() {
               onPress={() => router.push(`/learn/${data.slug}/${lesson.slug}`)}
               style={({ pressed }) => [styles.lessonRow, index > 0 && { borderTopWidth: 1, borderTopColor: C.line }, pressed && { backgroundColor: C.paper }]}
             >
-              <View style={[styles.lessonNum, lesson.done && { backgroundColor: C.lime, borderColor: C.ink }]}>
-                {lesson.done ? <Feather name="check" size={13} color={C.ink} /> : <Txt variant="monoSm" color={C.muted}>{String(index + 1).padStart(2, "0")}</Txt>}
+              <View style={[styles.lessonNum, lesson.done && { backgroundColor: C.lime, borderColor: C.lime }]}>
+                {lesson.done ? <Feather name="check" size={13} color={C.onAccent} /> : <Txt variant="monoSm" color={C.muted}>{String(index + 1).padStart(2, "0")}</Txt>}
               </View>
               <View style={{ flex: 1 }}>
                 <Txt variant="bodyBold" numberOfLines={2}>{lesson.title}</Txt>
@@ -117,9 +115,9 @@ export default function PathScreen() {
           ))}
         </Card>
 
-        <Card tone="ink" style={{ marginTop: 18 }}>
-          <Txt variant="label" color={C.lime}>THE CLUB RULE</Txt>
-          <Txt variant="body" color={C.paper} style={{ marginTop: 6, lineHeight: 22 }}>
+        <Card style={{ marginTop: 18, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
+          <Txt variant="label" color={C.cobalt}>THE CLUB RULE</Txt>
+          <Txt variant="body" color={C.ink} style={{ marginTop: 6, lineHeight: 22 }}>
             Finish a lesson, then explain it to the person next to you. If you cannot explain it simply, go back one section.
           </Txt>
         </Card>

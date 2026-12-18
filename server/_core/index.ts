@@ -1,4 +1,6 @@
 import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
 import express from "express";
 import http from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -13,6 +15,43 @@ import { handleCoachAssistStream } from "./coachStream";
 import { createCorsMiddleware } from "./cors";
 import { clearLegacySessionCookie } from "./cookies";
 import { seedDatabase } from "../seed";
+
+/**
+ * Find the exported page for a URL path. Expo static export writes files like
+ * `course/[slug].html`; a real URL segment stands in for the bracketed name.
+ */
+function resolveWebFile(root: string, parts: string[]): string | null {
+  let dir = root;
+  for (let index = 0; index < parts.length; index += 1) {
+    const segment = parts[index];
+    const last = index === parts.length - 1;
+    const exact = path.join(dir, segment);
+    if (last) {
+      for (const candidate of [`${exact}.html`, exact]) {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+      }
+    }
+    if (fs.existsSync(exact) && fs.statSync(exact).isDirectory()) {
+      dir = exact;
+      continue;
+    }
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const dynamicHtml = last ? entries.find((entry) => entry.isFile() && entry.name.startsWith("[") && entry.name.endsWith(".html")) : undefined;
+    if (dynamicHtml) return path.join(dir, dynamicHtml.name);
+    const dynamicDir = entries.find((entry) => entry.isDirectory() && entry.name.startsWith("["));
+    if (dynamicDir) {
+      dir = path.join(dir, dynamicDir.name);
+      if (last) {
+        const indexFile = path.join(dir, "index.html");
+        if (fs.existsSync(indexFile)) return indexFile;
+      }
+      continue;
+    }
+    return null;
+  }
+  const indexFile = path.join(dir, "index.html");
+  return fs.existsSync(indexFile) ? indexFile : null;
+}
 
 async function startServer() {
   const app = express();
@@ -61,10 +100,29 @@ async function startServer() {
     }),
   );
 
-  // Serve Expo web frontend from Metro on port 8081
+  // Serve the exported Expo web build when it exists (production). In
+  // development, proxy to the Expo Metro server on port 8081 instead.
+  const webBuildDir = path.resolve(process.cwd(), "web-build");
+  const hasWebBuild = fs.existsSync(path.join(webBuildDir, "index.html"));
+
+  if (hasWebBuild) app.use(express.static(webBuildDir, { index: false, extensions: ["html"] }));
+
   app.use((req, res, next) => {
-    if (req.path.startsWith("/api/") || req.path.startsWith("/cdn-cgi/")) {
+    if (req.path.startsWith("/api/") || req.path.startsWith("/cdn-cgi/") || req.path.startsWith("/manus-storage/")) {
       return next();
+    }
+    if (hasWebBuild) {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      const parts = decodeURIComponent(req.path).split("/").filter(Boolean);
+      let file: string | null = null;
+      try {
+        file = resolveWebFile(webBuildDir, parts);
+      } catch {
+        file = null;
+      }
+      const chosen = file ?? path.join(webBuildDir, "index.html");
+      if (fs.existsSync(chosen) && fs.statSync(chosen).isFile()) return res.sendFile(chosen);
+      return res.status(404).send("Not found");
     }
     // The preview proxy rewrites Host, so Expo's dev server would reject the
     // browser's Origin. Drop Origin: this hop is server to server, and Metro
@@ -97,6 +155,11 @@ async function startServer() {
   setInterval(() => {
     import("../bots").then(({ processPendingEvents }) => processPendingEvents(50)).catch(() => {});
   }, 10000);
+
+  // Outgoing Discord bridge worker. It does nothing until DISCORD_BOT_TOKEN is set.
+  setInterval(() => {
+    import("../ecosystem").then(({ processDiscordRelayQueue }) => processDiscordRelayQueue(20)).catch(() => {});
+  }, 15000);
 }
 
 startServer().catch(() => {

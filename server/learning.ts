@@ -16,9 +16,10 @@ import {
   lessonProgress,
   lessons,
   profiles,
+  users,
 } from "../drizzle/schema";
 import { getDb } from "./db";
-import { notifyUser } from "./notifications";
+import { notifyUser, notifyUsers } from "./notifications";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
@@ -127,10 +128,19 @@ export const coursesRouter = router({
     }
     const totalLessons = lessonRows.length;
     const doneLessons = lessonRows.filter((lesson) => done.has(lesson.id)).length;
+    let canApprove = false;
+    if (ctx.user) {
+      if (ctx.user.role === "admin") canApprove = true;
+      else {
+        const staff = await db.select({ staffRole: profiles.staffRole }).from(profiles).where(eq(profiles.userId, ctx.user.id)).limit(1);
+        canApprove = staff[0]?.staffRole === "mentor";
+      }
+    }
     return {
       course: row.course,
       instructor: row.instructor,
       isOwner,
+      canApprove,
       enrolled,
       progress: { done: doneLessons, total: totalLessons },
       paths: links.map((link) => ({
@@ -249,6 +259,21 @@ export const coursesRouter = router({
     const pathRows = await db.select({ id: coursePaths.id }).from(coursePaths).where(eq(coursePaths.courseId, input.id));
     if (!pathRows.length) throw new TRPCError({ code: "BAD_REQUEST", message: "Add at least one learning path before you submit." });
     await db.update(courses).set({ status: "review", updatedAt: new Date() }).where(eq(courses.id, input.id));
+    const [mentorRows, adminRows] = await Promise.all([
+      db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.staffRole, "mentor")),
+      db.select({ userId: users.id }).from(users).where(eq(users.role, "admin")),
+    ]);
+    const reviewerIds = new Set<number>([...mentorRows.map((r) => r.userId), ...adminRows.map((r) => r.userId)]);
+    reviewerIds.delete(ctx.user.id);
+    await notifyUsers(
+      Array.from(reviewerIds).map((userId) => ({
+        userId,
+        actorId: ctx.user.id,
+        kind: "course" as const,
+        title: `Course "${rows[0].title}" is waiting for review`,
+        link: `/course-builder?slug=${rows[0].slug}`,
+      })),
+    );
     return { status: "review" as const };
   }),
 

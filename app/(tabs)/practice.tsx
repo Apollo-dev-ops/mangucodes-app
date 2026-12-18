@@ -1,27 +1,30 @@
-import { useResponsive } from "@/hooks/use-responsive";
-import { useNow } from "@/hooks/use-now";
-import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, TextInput, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
-import { Avatar, BrandHeader, Card, Chip, ErrorView, Screen, SectionHeader, Skeleton, Txt } from "@/components/kit";
-import { F, RADIUS } from "@/constants/design";
+import { Avatar, Badge, BrandHeader, Card, Chip, ErrorView, IconButton, ListRow, Pagination, Screen, SearchField, SectionHeader, Skeleton, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { useDesignColors } from "@/hooks/use-design-colors";
+import { useNow } from "@/hooks/use-now";
+import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
+
+type Platform = "all" | "mangucodes" | "codeforces" | "leetcode";
+type Difficulty = "easy" | "medium" | "hard";
 
 export default function PracticeScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const styles = createStyles(C);
+  const { isMobile } = responsive;
   const router = useRouter();
   const { user } = useAuth();
-  const [platform, setPlatform] = useState<"all" | "mangucodes" | "codeforces" | "leetcode">("all");
+  const [platform, setPlatform] = useState<Platform>("all");
   const [topic, setTopic] = useState("all");
-  const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard" | undefined>(undefined);
+  const [difficulty, setDifficulty] = useState<Difficulty | undefined>(undefined);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
+  const gutter = isMobile ? 16 : 24;
 
   const problems = trpc.practice.problems.useQuery({ platform, topic, difficulty, q: q.trim() || undefined, page, limit: 30 });
   const contests = trpc.contests.list.useQuery();
@@ -31,18 +34,23 @@ export default function PracticeScreen() {
   const nextContest = contests.data?.find((contest) => new Date(contest.endsAt).getTime() > now);
   const solvedCount = problems.data?.solvedCount ?? 0;
   const total = problems.data?.total ?? 0;
+  const hasFilters = platform !== "all" || topic !== "all" || Boolean(difficulty) || q.length > 0;
+  const clearFilters = () => {
+    setPlatform("all");
+    setTopic("all");
+    setDifficulty(undefined);
+    setQ("");
+    setPage(1);
+  };
+  const difficultyTone = (value: string): "success" | "warning" | "danger" | "default" => (value === "easy" ? "success" : value === "medium" ? "warning" : value === "hard" ? "danger" : "default");
 
   return (
     <Screen responsive={responsive}>
       <BrandHeader
-        right={
-          <Pressable accessibilityRole="button" accessibilityLabel="Open leaderboard" onPress={() => router.push("/leaderboard")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Feather name="award" size={19} color={C.ink} />
-          </Pressable>
-        }
+        right={<IconButton icon="award" accessibilityLabel="Open leaderboard" tone="ghost" onPress={() => router.push("/leaderboard")} />}
       />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -57,149 +65,158 @@ export default function PracticeScreen() {
           />
         }
       >
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 12 }}>THE JUDGE IS OPEN</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Practice.</Txt>
-        <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
-          Practice ManguCodes challenges, then explore public Codeforces and LeetCode problem catalogs by topic and difficulty.
-        </Txt>
+        <View style={{ marginTop: 12 }}>
+          <Txt variant="label" color={C.cobalt}>The judge is open</Txt>
+          <Txt variant="display" style={{ marginTop: 4 }}>Practise.</Txt>
+          <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 620 }}>
+            Solve ManguCodes challenges, then explore public Codeforces and LeetCode problem catalogs by topic and difficulty.
+          </Txt>
+        </View>
 
-        {nextContest ? (
-          <Pressable onPress={() => router.push(`/contest/${nextContest.slug}`)} style={{ marginTop: 18 }}>
-            <Card tone="cobalt" style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
-              <View style={styles.trophy}>
-                <Feather name="zap" size={18} color={C.ink} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Txt variant="label" color={C.limeSoft}>CONTEST · {new Date(nextContest.startsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }).toUpperCase()}</Txt>
-                <Txt variant="bodyBold" color={C.white} style={{ marginTop: 2 }} numberOfLines={1}>{nextContest.title}</Txt>
-              </View>
-              <Feather name="arrow-up-right" size={18} color={C.white} />
-            </Card>
-          </Pressable>
-        ) : null}
-
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-          <Card style={{ flex: 1, padding: 13 }}>
-            <Txt variant="title" style={{ fontSize: 24, lineHeight: 27 }}>{solvedCount}</Txt>
-            <Txt variant="label" color={C.faint} style={{ marginTop: 2 }}>SOLVED</Txt>
+        <View style={{ flexDirection: "row", gap: 12, marginTop: 18 }}>
+          <Card style={{ flex: 1, padding: 14 }}>
+            <Txt variant="h2">{solvedCount}</Txt>
+            <Txt variant="label" color={C.muted} style={{ marginTop: 2 }}>Solved</Txt>
           </Card>
-          <Card style={{ flex: 1, padding: 13 }}>
-            <Txt variant="title" style={{ fontSize: 24, lineHeight: 27 }}>{total}</Txt>
-            <Txt variant="label" color={C.faint} style={{ marginTop: 2 }}>IN VIEW</Txt>
+          <Card style={{ flex: 1, padding: 14 }}>
+            <Txt variant="h2">{total}</Txt>
+            <Txt variant="label" color={C.muted} style={{ marginTop: 2 }}>In view</Txt>
           </Card>
-          <Card style={{ flex: 1, padding: 13 }}>
-            <Txt variant="title" style={{ fontSize: 24, lineHeight: 27 }}>{problems.data?.topics.length ?? 0}</Txt>
-            <Txt variant="label" color={C.faint} style={{ marginTop: 2 }}>TOPICS</Txt>
+          <Card style={{ flex: 1, padding: 14 }}>
+            <Txt variant="h2">{problems.data?.topics.length ?? 0}</Txt>
+            <Txt variant="label" color={C.muted} style={{ marginTop: 2 }}>Topics</Txt>
           </Card>
         </View>
 
-        <View style={styles.search}>
-          <Feather name="search" size={16} color={C.faint} />
-          <TextInput
-            value={q}
-            onChangeText={(value) => { setQ(value); setPage(1); }}
-            placeholder="Search problems or topics"
-            placeholderTextColor={C.faint}
-            style={{ flex: 1, fontFamily: F.sansRegular, fontSize: 14, color: C.ink }}
-            returnKeyType="search"
-          />
-          {q ? (
-            <Pressable onPress={() => setQ("")} hitSlop={8}>
-              <Feather name="x" size={15} color={C.muted} />
+        {nextContest ? (
+          <Card style={{ marginTop: 12, padding: 0 }}>
+            <ListRow
+              icon="zap"
+              title={nextContest.title}
+              subtitle={`Contest · ${new Date(nextContest.startsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
+              meta={nextContest.endsAt ? `Ends ${new Date(nextContest.endsAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : undefined}
+              onPress={() => router.push(`/contest/${nextContest.slug}`)}
+              style={{ borderRadius: 0 }}
+            />
+          </Card>
+        ) : null}
+
+        <View style={{ marginTop: 16 }}>
+          <SearchField value={q} onChangeText={(value) => { setQ(value); setPage(1); }} placeholder="Search problems or topics" accessibilityLabel="Search problems or topics" />
+        </View>
+
+        <View style={{ gap: 8, marginTop: 12 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingRight: gutter }}>
+            <Chip label="All platforms" active={platform === "all"} onPress={() => { setPlatform("all"); setTopic("all"); setPage(1); }} />
+            <Chip label="ManguCodes" active={platform === "mangucodes"} onPress={() => { setPlatform("mangucodes"); setTopic("all"); setPage(1); }} />
+            <Chip label="Codeforces" active={platform === "codeforces"} onPress={() => { setPlatform("codeforces"); setTopic("all"); setPage(1); }} />
+            <Chip label="LeetCode" active={platform === "leetcode"} onPress={() => { setPlatform("leetcode"); setTopic("all"); setPage(1); }} />
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingRight: gutter }}>
+            <Chip label="Any level" active={!difficulty} onPress={() => { setDifficulty(undefined); setPage(1); }} />
+            <Chip label="Easy" active={difficulty === "easy"} onPress={() => { setDifficulty("easy"); setPage(1); }} tone="success" />
+            <Chip label="Medium" active={difficulty === "medium"} onPress={() => { setDifficulty("medium"); setPage(1); }} tone="warning" />
+            <Chip label="Hard" active={difficulty === "hard"} onPress={() => { setDifficulty("hard"); setPage(1); }} tone="danger" />
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingRight: gutter }}>
+            <Chip label="All topics" active={topic === "all"} onPress={() => { setTopic("all"); setPage(1); }} />
+            {(problems.data?.topics ?? []).map((item) => (
+              <Chip key={item} label={item} active={topic === item} onPress={() => { setTopic(item); setPage(1); }} />
+            ))}
+          </ScrollView>
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 8 }}>
+          <Txt variant="h4">Problem set</Txt>
+          {hasFilters ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={clearFilters} hitSlop={8}>
+              <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "600" }}>Clear filters</Txt>
             </Pressable>
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 12, paddingRight: 20 }}>
-          <Chip label="All platforms" active={platform === "all"} onPress={() => { setPlatform("all"); setTopic("all"); setPage(1); }} />
-          <Chip label="ManguCodes" active={platform === "mangucodes"} onPress={() => { setPlatform("mangucodes"); setTopic("all"); setPage(1); }} />
-          <Chip label="Codeforces" active={platform === "codeforces"} onPress={() => { setPlatform("codeforces"); setTopic("all"); setPage(1); }} />
-          <Chip label="LeetCode" active={platform === "leetcode"} onPress={() => { setPlatform("leetcode"); setTopic("all"); setPage(1); }} />
-        </ScrollView>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 5, paddingRight: 20 }}>
-          <Chip label="All topics" active={topic === "all"} onPress={() => { setTopic("all"); setPage(1); }} />
-          {(problems.data?.topics ?? []).map((item) => (
-            <Chip key={item} label={item} active={topic === item} onPress={() => { setTopic(item); setPage(1); }} />
-          ))}
-        </ScrollView>
-
-        <View style={{ flexDirection: "row", gap: 7, marginBottom: 4 }}>
-          <Chip label="Any level" active={!difficulty} onPress={() => { setDifficulty(undefined); setPage(1); }} />
-          <Chip label="Easy" active={difficulty === "easy"} onPress={() => { setDifficulty("easy"); setPage(1); }} tone="success" />
-          <Chip label="Medium" active={difficulty === "medium"} onPress={() => { setDifficulty("medium"); setPage(1); }} tone="warning" />
-          <Chip label="Hard" active={difficulty === "hard"} onPress={() => { setDifficulty("hard"); setPage(1); }} tone="danger" />
-        </View>
-
         {problems.isLoading ? (
-          <View style={{ gap: 8, marginTop: 14 }}>
-            <Skeleton height={64} />
-            <Skeleton height={64} />
-            <Skeleton height={64} />
+          <View style={{ gap: 8 }}>
+            <Skeleton height={56} />
+            <Skeleton height={56} />
+            <Skeleton height={56} />
           </View>
         ) : problems.isError ? (
           <ErrorView message={problems.error.message} onRetry={() => problems.refetch()} />
         ) : problems.data?.problems.length ? (
-          <View style={{ gap: 8, marginTop: 12 }}>
+          <Card padded={false}>
+            {!isMobile ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.subtle, borderBottomWidth: 1, borderBottomColor: C.line }}>
+                <Txt variant="label" color={C.muted} style={{ width: 46 }}>Status</Txt>
+                <Txt variant="label" color={C.muted} style={{ flex: 1 }}>Problem</Txt>
+                <Txt variant="label" color={C.muted} style={{ width: 86 }}>Difficulty</Txt>
+                <Txt variant="label" color={C.muted} style={{ width: 110 }}>Platform</Txt>
+                <View style={{ width: 16 }} />
+              </View>
+            ) : null}
             {problems.data.problems.map((problem, index) => (
-              <Pressable key={problem.id} onPress={() => router.push(`/problem/${problem.slug}`)}>
-                <Card style={{ padding: 13 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                    <View style={[styles.index, problem.solved && { backgroundColor: C.greenSoft, borderColor: C.green }]}>
-                      {problem.solved ? (
-                        <Feather name="check" size={14} color={C.green} />
-                      ) : (
-                        <Txt variant="monoSm" color={C.muted}>{String(index + 1).padStart(2, "0")}</Txt>
-                      )}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Txt variant="bodyBold" numberOfLines={1}>{problem.title}</Txt>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
-                        <Txt variant="monoSm" color={C.muted}>{problem.platform.toUpperCase()} · {problem.topic}{problem.sourceRating ? ` · ${problem.sourceRating}` : ""}</Txt>
-                        <Txt variant="monoSm" color={C.faint}>·</Txt>
-                        <Txt variant="monoSm" color={problem.difficulty === "easy" ? C.green : problem.difficulty === "medium" ? C.amber : problem.difficulty === "hard" ? C.red : C.faint}>
-                          {problem.difficulty === "unknown" ? "UNRATED" : problem.difficulty.toUpperCase()}
-                        </Txt>
-                        {problem.attempted && !problem.solved ? (
-                          <>
-                            <Txt variant="monoSm" color={C.faint}>·</Txt>
-                            <Txt variant="monoSm" color={C.faint}>ATTEMPTED</Txt>
-                          </>
-                        ) : null}
-                      </View>
-                    </View>
-                    <Feather name="chevron-right" size={16} color={C.faint} />
-                  </View>
-                </Card>
+              <Pressable
+                key={problem.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${problem.title}, ${problem.difficulty}, ${problem.platform}`}
+                onPress={() => router.push(`/problem/${problem.slug}`)}
+                style={({ pressed }) => [
+                  { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 52 },
+                  index > 0 && { borderTopWidth: 1, borderTopColor: C.line },
+                  pressed && { backgroundColor: C.hover },
+                ]}
+              >
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 6,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: problem.solved ? C.successSurface : C.paper,
+                    borderWidth: 1,
+                    borderColor: problem.solved ? C.success : C.line,
+                  }}
+                >
+                  {problem.solved ? (
+                    <Feather name="check" size={14} color={C.success} />
+                  ) : (
+                    <Txt variant="monoSm" color={C.muted}>{String(index + 1).padStart(2, "0")}</Txt>
+                  )}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Txt variant="bodyBold" numberOfLines={1}>{problem.title}</Txt>
+                  <Txt variant="caption" color={C.muted} numberOfLines={1} style={{ marginTop: 2 }}>
+                    {problem.topic}
+                    {problem.sourceRating ? ` · rating ${problem.sourceRating}` : ""}
+                    {problem.attempted && !problem.solved ? " · attempted" : ""}
+                  </Txt>
+                </View>
+                <Badge label={problem.difficulty === "unknown" ? "Unrated" : problem.difficulty} tone={difficultyTone(problem.difficulty)} />
+                {!isMobile ? (
+                  <Txt variant="caption" color={C.muted} style={{ width: 110, textTransform: "capitalize" }}>{problem.platform}</Txt>
+                ) : null}
+                <Feather name="chevron-right" size={16} color={C.muted} />
               </Pressable>
             ))}
-          </View>
+            {problems.data.pages > 1 ? (
+              <View style={{ borderTopWidth: 1, borderTopColor: C.line, paddingBottom: 12 }}>
+                <Pagination page={page} pages={problems.data.pages} onChange={setPage} />
+              </View>
+            ) : null}
+          </Card>
         ) : (
-          <View style={{ alignItems: "center", padding: 26 }}>
-            <Feather name="inbox" size={22} color={C.faint} />
-            <Txt variant="body" color={C.muted} style={{ marginTop: 8 }}>No problems match that filter.</Txt>
-              <Pressable onPress={() => { setPlatform("all"); setTopic("all"); setDifficulty(undefined); setQ(""); setPage(1); }}>
-              <Txt variant="label" color={C.cobalt} style={{ marginTop: 10 }}>CLEAR FILTERS</Txt>
-            </Pressable>
-          </View>
+          <Card style={{ padding: 28, alignItems: "center" }}>
+            <Feather name="inbox" size={22} color={C.muted} />
+            <Txt variant="body" color={C.inkSoft} style={{ marginTop: 8 }}>No problems match that filter.</Txt>
+            <Txt variant="caption" color={C.cobalt} style={{ marginTop: 10 }} onPress={clearFilters}>Clear filters</Txt>
+          </Card>
         )}
 
-        {problems.data && problems.data.pages > 1 ? (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 }}>
-            <Pressable disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))}>
-              <Txt variant="label" color={page <= 1 ? C.faint : C.cobalt}>‹ PREVIOUS</Txt>
-            </Pressable>
-            <Txt variant="monoSm" color={C.muted}>{page} / {problems.data.pages}</Txt>
-            <Pressable disabled={page >= problems.data.pages} onPress={() => setPage((value) => Math.min(problems.data!.pages, value + 1))}>
-              <Txt variant="label" color={page >= problems.data.pages ? C.faint : C.cobalt}>NEXT ›</Txt>
-            </Pressable>
-          </View>
-        ) : null}
-
         {!user ? (
-          <Card style={{ marginTop: 16, backgroundColor: C.limeSoft, borderColor: C.limeSoft }}>
+          <Card style={{ marginTop: 16, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
             <Txt variant="bodyBold">Ready to submit?</Txt>
-            <Txt variant="caption" color={C.inkSoft} style={{ marginTop: 4 }}>
+            <Txt variant="body" color={C.inkSoft} style={{ marginTop: 4 }}>
               Sign in to submit code, get a verdict and keep a record of what you solve.
             </Txt>
           </Card>
@@ -207,19 +224,19 @@ export default function PracticeScreen() {
 
         {leaderboard.data?.length ? (
           <>
-            <SectionHeader label="WEEKLY BOARD" title="Leading the pack" action="Full board" onAction={() => router.push("/leaderboard")} />
-            <Card style={{ padding: 0 }}>
+            <SectionHeader label="Weekly board" title="Leading the pack" action="Full board" onAction={() => router.push("/leaderboard")} />
+            <Card padded={false}>
               {leaderboard.data.slice(0, 4).map((member, index) => (
-                <Pressable
-                  key={member.userId}
-                  onPress={() => router.push(`/member/${member.username}`)}
-                  style={[styles.boardRow, index > 0 && { borderTopWidth: 1, borderTopColor: C.line }]}
-                >
-                  <Txt variant="monoSm" color={index === 0 ? C.cobalt : C.faint} style={{ width: 22 }}>{String(member.rank).padStart(2, "0")}</Txt>
-                  <Avatar avatar={member.avatar} size={30} />
-                  <Txt variant="body" style={{ flex: 1 }} numberOfLines={1}>{member.displayName}</Txt>
-                  <Txt variant="monoSm" color={C.muted}>{member.xp} XP</Txt>
-                </Pressable>
+                <View key={member.userId} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
+                  <ListRow
+                    leading={<Avatar avatar={member.avatar} size={32} />}
+                    title={member.displayName}
+                    meta={`#${String(member.rank).padStart(2, "0")}`}
+                    right={<Txt variant="monoSm" color={C.muted}>{member.xp} XP</Txt>}
+                    onPress={() => router.push(`/member/${member.username}`)}
+                    style={{ borderRadius: 0 }}
+                  />
+                </View>
               ))}
             </Card>
           </>
@@ -228,37 +245,3 @@ export default function PracticeScreen() {
     </Screen>
   );
 }
-
-const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  trophy: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: C.lime,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  search: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-    backgroundColor: C.cream,
-    borderWidth: 1,
-    borderColor: C.lineDark,
-    borderRadius: RADIUS.md,
-    paddingHorizontal: 12,
-    height: 44,
-    marginTop: 18,
-  },
-  index: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: C.line,
-    backgroundColor: C.paper,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  boardRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, paddingHorizontal: 13, paddingVertical: 10 },
-});

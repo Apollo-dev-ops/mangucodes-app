@@ -1,14 +1,14 @@
-import { useResponsive } from "@/hooks/use-responsive";
-import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import React from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 
-import { Avatar, BrandHeader, Button, Card, ErrorView, ProgressBar, Screen, Skeleton, Txt } from "@/components/kit";
+import { Avatar, Badge, BrandHeader, Button, Card, Chip, ErrorView, IconButton, ListRow, ProgressBar, Screen, SectionHeader, Skeleton, Txt, type BadgeTone } from "@/components/kit";
 import { BrandMark } from "@/components/brand-mark";
-import { RADIUS, STAFF_LABEL } from "@/constants/design";
+import { STAFF_LABEL } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
+import { useDesignColors } from "@/hooks/use-design-colors";
+import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
 
 const ACHIEVEMENT_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
@@ -24,28 +24,47 @@ const ACHIEVEMENT_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
 
 const SKILL_ORDER = ["beginner", "developing", "intermediate", "advanced", "expert"] as const;
 
-const MENU: { icon: keyof typeof Feather.glyphMap; label: string; route: Href }[] = [
-  { icon: "layers", label: "My learning", route: "/(tabs)/learn" },
-  { icon: "book-open", label: "Book library", route: "/library" },
-  { icon: "terminal", label: "My submissions", route: "/submissions" },
-  { icon: "folder", label: "My projects", route: "/projects" },
-  { icon: "award", label: "Leaderboard", route: "/leaderboard" },
-  { icon: "bell", label: "Notifications", route: "/notifications" },
-  { icon: "settings", label: "Settings", route: "/settings" },
-  { icon: "life-buoy", label: "Support & resources", route: "/support" },
-  { icon: "info", label: "About ManguCodes", route: "/about" },
+const MENU_GROUPS: { label: string; items: { icon: keyof typeof Feather.glyphMap; title: string; subtitle: string; route: Href }[] }[] = [
+  {
+    label: "Learning",
+    items: [
+      { icon: "layers", title: "My learning", subtitle: "Paths, lessons and progress", route: "/(tabs)/learn" },
+      { icon: "book-open", title: "Book library", subtitle: "Approved resources for the lab", route: "/library" },
+      { icon: "terminal", title: "My submissions", subtitle: "Judge results and mentor feedback", route: "/submissions" },
+      { icon: "zap", title: "Flashcards", subtitle: "Recall drills and quick reviews", route: "/study" },
+      { icon: "award", title: "Courses", subtitle: "Full programmes built from paths", route: "/courses" },
+    ],
+  },
+  {
+    label: "Community",
+    items: [
+      { icon: "folder", title: "My projects", subtitle: "What you are building", route: "/projects" },
+      { icon: "award", title: "Leaderboard", subtitle: "Weekly and all-time XP", route: "/leaderboard" },
+      { icon: "bell", title: "Notifications", subtitle: "Replies, mentions and updates", route: "/notifications" },
+      { icon: "message-square", title: "Messages", subtitle: "Direct and group conversations", route: "/messages" },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { icon: "settings", title: "Settings", subtitle: "Profile, appearance and privacy", route: "/settings" },
+      { icon: "life-buoy", title: "Support & resources", subtitle: "Help and club resources", route: "/support" },
+      { icon: "info", title: "About ManguCodes", subtitle: "The club and the platform", route: "/about" },
+    ],
+  },
 ];
 
 export default function MeScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const styles = createStyles(C);
+  const { isDesktop } = responsive;
   const router = useRouter();
   const { user, logout } = useAuth();
   const profile = trpc.profile.me.useQuery(undefined, { enabled: Boolean(user) });
   const learning = trpc.learn.myLearning.useQuery(undefined, { enabled: Boolean(user) });
   const notifications = trpc.notifications.list.useQuery(undefined, { enabled: Boolean(user) });
   const utils = trpc.useUtils();
+  const gutter = responsive.isMobile ? 16 : 24;
 
   const signOut = async () => {
     await logout();
@@ -57,19 +76,19 @@ export default function MeScreen() {
     return (
       <Screen responsive={responsive}>
         <BrandHeader />
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <Txt variant="label" color={C.cobalt} style={{ marginTop: 12 }}>YOUR CORNER</Txt>
-          <Txt variant="display" style={{ marginTop: 4 }}>Me.</Txt>
-          <Card tone="lime" style={{ marginTop: 22, borderColor: C.ink }}>
-            <BrandMark size={54} />
-            <Txt variant="heading" style={{ marginTop: 14 }}>Sign in to make this yours.</Txt>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}>
+          <Txt variant="label" color={C.cobalt} style={{ marginTop: 12 }}>Your corner</Txt>
+          <Txt variant="display" style={{ marginTop: 4 }}>Profile.</Txt>
+          <Card style={{ marginTop: 20, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
+            <BrandMark size={44} />
+            <Txt variant="h3" style={{ marginTop: 14 }}>Sign in to make this yours.</Txt>
             <Txt variant="body" color={C.inkSoft} style={{ marginTop: 6 }}>
               Your streak, XP, solved problems, projects and drafts all live here once you join.
             </Txt>
-            <Button title="Sign in to continue" icon="arrow-right" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} />
+            <Button title="Sign in to continue" iconRight="arrow-right" onPress={() => router.push("/welcome")} style={{ marginTop: 16, alignSelf: "flex-start" }} />
           </Card>
           <Card style={{ marginTop: 12 }}>
-            <Txt variant="label" color={C.cobalt}>WHAT YOU GET</Txt>
+            <Txt variant="label" color={C.muted}>What you get</Txt>
             {["A public member profile", "XP, levels and club achievements", "A submission history with mentor feedback", "Access to contests and project showcases"].map((item) => (
               <View key={item} style={{ flexDirection: "row", gap: 9, marginTop: 10, alignItems: "center" }}>
                 <Feather name="check" size={14} color={C.green} />
@@ -86,8 +105,8 @@ export default function MeScreen() {
     return (
       <Screen responsive={responsive}>
         <BrandHeader />
-        <View style={{ padding: 20, gap: 12 }}>
-          <Skeleton height={80} />
+        <View style={{ padding: gutter, gap: 12 }}>
+          <Skeleton height={72} />
           <Skeleton height={150} />
           <Skeleton height={200} />
         </View>
@@ -115,18 +134,133 @@ export default function MeScreen() {
   const lessonsDone = (learning.data ?? []).reduce((sum, item) => sum + item.completed, 0);
   const unread = notifications.data?.unread ?? 0;
   const nextLevel = engagement.level.nextMin;
+  const skillTone: BadgeTone = me.skillLevel === "advanced" || me.skillLevel === "expert" ? "accent" : "info";
+
+  const identity = (
+    <>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 8 }}>
+        <Avatar avatar={me.avatar} size={60} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt variant="h1" numberOfLines={1}>{me.displayName}</Txt>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2, flexWrap: "wrap" }}>
+            <Txt variant="caption" color={C.muted}>@{me.username}</Txt>
+            {staff ? <Badge label={staff} tone="accent" /> : null}
+            <Badge label={me.skillLevel} tone={skillTone} />
+          </View>
+        </View>
+        <IconButton icon="edit-2" accessibilityLabel="Edit profile" onPress={() => router.push("/settings")} />
+      </View>
+      {me.bio ? <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 14, maxWidth: 620 }}>{me.bio}</Txt> : null}
+      {me.interests ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+          {me.interests.split(",").filter(Boolean).map((interest) => (
+            <Chip key={interest} label={interest.trim()} />
+          ))}
+        </View>
+      ) : null}
+
+      <Card style={{ marginTop: 18 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Txt variant="label" color={C.cobalt}>Level {engagement.level.n}</Txt>
+            <Txt variant="h2" style={{ marginTop: 2 }}>{engagement.level.name}</Txt>
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Txt variant="h2">{engagement.xp}</Txt>
+            <Txt variant="label" color={C.muted}>Total XP</Txt>
+          </View>
+        </View>
+        <View style={{ marginTop: 14 }}>
+          <ProgressBar value={engagement.level.progress} color={C.cobalt} height={6} />
+        </View>
+        <Txt variant="caption" color={C.muted} style={{ marginTop: 7 }}>
+          {nextLevel ? `${nextLevel - engagement.xp} XP to the next level` : "Top level. You are the standard."}
+        </Txt>
+        <View style={{ flexDirection: "row", marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line }}>
+          <View style={{ flex: 1 }}>
+            <Txt variant="h4">{engagement.streak} days</Txt>
+            <Txt variant="label" color={C.muted}>Streak</Txt>
+          </View>
+          <View style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 12 }}>
+            <Txt variant="h4">{engagement.todayCount}/{engagement.goal}</Txt>
+            <Txt variant="label" color={C.muted}>Today</Txt>
+          </View>
+          <View style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 12 }}>
+            <Txt variant="h4">{engagement.acceptedCount}</Txt>
+            <Txt variant="label" color={C.muted}>Solved</Txt>
+          </View>
+          <View style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 12 }}>
+            <Txt variant="h4">{lessonsDone}</Txt>
+            <Txt variant="label" color={C.muted}>Lessons</Txt>
+          </View>
+        </View>
+      </Card>
+
+      <SectionHeader label="Trophy cabinet" title={`Achievements · ${engagement.earnedCount}/${engagement.achievements.length}`} style={{ marginTop: 24 }} />
+      <Card>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {engagement.achievements.map((achievement) => (
+            <View key={achievement.key} style={{ width: "47%", flexGrow: 1, flexDirection: "row", gap: 10, alignItems: "flex-start", opacity: achievement.earned ? 1 : 0.5 }}>
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  backgroundColor: achievement.earned ? C.cobaltSoft : C.subtle,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Feather name={ACHIEVEMENT_ICONS[achievement.icon] ?? "award"} size={15} color={achievement.earned ? C.cobalt : C.muted} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt variant="bodyBold" numberOfLines={2}>{achievement.title}</Txt>
+                <Txt variant="caption" color={C.muted} numberOfLines={2} style={{ marginTop: 1 }}>{achievement.desc}</Txt>
+              </View>
+            </View>
+          ))}
+        </View>
+      </Card>
+    </>
+  );
+
+  const menu = (
+    <>
+      {MENU_GROUPS.map((group) => (
+        <View key={group.label} style={{ marginTop: 18 }}>
+          <Txt variant="label" color={C.muted} style={{ marginBottom: 8 }}>{group.label}</Txt>
+          <Card padded={false}>
+            {group.items.map((item, index) => (
+              <View key={item.title} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
+                <ListRow
+                  icon={item.icon}
+                  title={item.title}
+                  subtitle={item.subtitle}
+                  right={
+                    item.route === "/notifications" && unread > 0 ? (
+                      <Badge label={`${unread} new`} tone="accent" />
+                    ) : undefined
+                  }
+                  onPress={() => router.push(item.route)}
+                  style={{ borderRadius: 0 }}
+                />
+              </View>
+            ))}
+          </Card>
+        </View>
+      ))}
+      <Button title="Sign out" variant="outline" icon="log-out" onPress={signOut} style={{ marginTop: 20, alignSelf: "flex-start" }} />
+      <Txt variant="caption" color={C.muted} style={{ marginTop: 16 }}>
+        ManguCodes · Built in the lab
+      </Txt>
+    </>
+  );
 
   return (
     <Screen responsive={responsive}>
-      <BrandHeader
-        right={
-          <Pressable accessibilityRole="button" accessibilityLabel="Open settings" onPress={() => router.push("/settings")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Feather name="settings" size={19} color={C.ink} />
-          </Pressable>
-        }
-      />
+      <BrandHeader right={<IconButton icon="settings" accessibilityLabel="Open settings" tone="ghost" onPress={() => router.push("/settings")} />} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -140,152 +274,18 @@ export default function MeScreen() {
           />
         }
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 14 }}>
-          <Avatar avatar={me.avatar} size={66} />
-          <View style={{ flex: 1 }}>
-            <Txt variant="title" style={{ fontSize: 26, lineHeight: 30 }}>{me.displayName}</Txt>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
-              <Txt variant="monoSm" color={C.muted}>@{me.username}</Txt>
-              {staff ? (
-                <View style={styles.staff}>
-                  <Txt variant="monoSm" color={C.cobalt}>{staff.toUpperCase()}</Txt>
-                </View>
-              ) : null}
-            </View>
+        {isDesktop ? (
+          <View style={{ flexDirection: "row", gap: 28, alignItems: "flex-start" }}>
+            <View style={{ flex: 1.5, minWidth: 0 }}>{identity}</View>
+            <View style={{ flex: 1, minWidth: 300, maxWidth: 400 }}>{menu}</View>
           </View>
-          <Pressable onPress={() => router.push("/settings")} style={styles.edit}>
-            <Feather name="edit-2" size={14} color={C.ink} />
-          </Pressable>
-        </View>
-
-        {me.bio ? <Txt variant="body" color={C.inkSoft} style={{ marginTop: 14, lineHeight: 22 }}>{me.bio}</Txt> : null}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-          {me.interests
-            ? me.interests.split(",").filter(Boolean).map((interest) => (
-                <View key={interest} style={styles.interest}>
-                  <Txt variant="monoSm" color={C.muted}>{interest.trim()}</Txt>
-                </View>
-              ))
-            : null}
-        </View>
-
-        <Card tone="ink" style={{ marginTop: 20 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <View>
-              <Txt variant="label" color={C.lime}>LEVEL {engagement.level.n}</Txt>
-              <Txt variant="title" color={C.paper} style={{ marginTop: 3, fontSize: 27 }}>{engagement.level.name}</Txt>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Txt variant="title" color={C.lime} style={{ fontSize: 25 }}>{engagement.xp}</Txt>
-              <Txt variant="label" color={C.muted}>TOTAL XP</Txt>
-            </View>
-          </View>
-          <View style={{ marginTop: 14 }}>
-            <ProgressBar value={engagement.level.progress} color={C.lime} track={C.line} height={6} />
-          </View>
-          <Txt variant="monoSm" color={C.muted} style={{ marginTop: 7 }}>
-            {nextLevel ? `${nextLevel - engagement.xp} XP to the next level` : "Top level. You are the standard."}
-          </Txt>
-          <View style={{ flexDirection: "row", marginTop: 14, paddingTop: 13, borderTopWidth: 1, borderTopColor: C.line }}>
-            <View style={{ flex: 1 }}>
-              <Txt variant="subhead" color={C.paper}>{engagement.streak} days</Txt>
-              <Txt variant="label" color={C.muted}>STREAK</Txt>
-            </View>
-            <View style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 12 }}>
-              <Txt variant="subhead" color={C.paper}>{engagement.todayCount}/{engagement.goal}</Txt>
-              <Txt variant="label" color={C.muted}>TODAY</Txt>
-            </View>
-            <View style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 12 }}>
-              <Txt variant="subhead" color={C.paper}>{engagement.acceptedCount}</Txt>
-              <Txt variant="label" color={C.muted}>SOLVED</Txt>
-            </View>
-          </View>
-        </Card>
-
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-          <Card style={{ flex: 0.8, padding: 13, minHeight: 84, justifyContent: "space-between" }}>
-            <Txt variant="title" style={{ fontSize: 23, lineHeight: 26 }}>{lessonsDone}</Txt>
-            <Txt variant="label" color={C.faint} numberOfLines={1}>LESSONS</Txt>
-          </Card>
-          <Card style={{ flex: 0.9, padding: 13, minHeight: 84, justifyContent: "space-between" }}>
-            <Txt variant="title" style={{ fontSize: 23, lineHeight: 26 }}>{engagement.earnedCount}/{engagement.achievements.length}</Txt>
-            <Txt variant="label" color={C.faint} numberOfLines={1}>BADGES</Txt>
-          </Card>
-          <Card style={{ flex: 1.3, padding: 13, minHeight: 84, justifyContent: "space-between" }}>
-            <Txt variant="title" numberOfLines={1} style={{ fontSize: 23, lineHeight: 26 }}>
-              LVL {Math.max(1, SKILL_ORDER.indexOf(me.skillLevel as (typeof SKILL_ORDER)[number]) + 1)}
-            </Txt>
-            <Txt variant="label" color={C.faint} numberOfLines={1} style={{ fontSize: 9, letterSpacing: 0.9 }}>
-              {me.skillLevel.toUpperCase()}
-            </Txt>
-          </Card>
-        </View>
-
-        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 26, marginBottom: 12 }}>
-          <View>
-            <Txt variant="label" color={C.cobalt}>TROPHY CABINET</Txt>
-            <Txt variant="heading" style={{ marginTop: 3 }}>Achievements</Txt>
-          </View>
-          <Txt variant="monoSm" color={C.faint}>{engagement.earnedCount} EARNED</Txt>
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9 }}>
-          {engagement.achievements.map((achievement) => (
-            <View key={achievement.key} style={[styles.achievement, !achievement.earned && { opacity: 0.45 }]}>
-              <View style={[styles.achievementIcon, achievement.earned && { backgroundColor: C.lime, borderColor: C.ink }]}>
-                <Feather name={ACHIEVEMENT_ICONS[achievement.icon] ?? "award"} size={16} color={C.ink} />
-              </View>
-              <Txt variant="bodyBold" style={{ marginTop: 8 }}>{achievement.title}</Txt>
-              <Txt variant="caption" color={C.muted} style={{ marginTop: 2, lineHeight: 16 }}>{achievement.desc}</Txt>
-            </View>
-          ))}
-        </View>
-
-        <View style={{ marginTop: 26 }}>
-          <Card style={{ padding: 0 }}>
-            {MENU.map((item, index) => (
-              <Pressable
-                key={item.label}
-                accessibilityRole="button"
-                accessibilityLabel={item.label}
-                onPress={() => router.push(item.route)}
-                style={({ pressed }) => [styles.menuRow, index > 0 && { borderTopWidth: 1, borderTopColor: C.line }, pressed && { backgroundColor: C.paper }]}
-              >
-                <View style={styles.menuIcon}>
-                  <Feather name={item.icon} size={15} color={C.ink} />
-                </View>
-                <Txt variant="body" style={{ flex: 1 }}>{item.label}</Txt>
-                {item.route === "/notifications" && unread > 0 ? (
-                  <View style={styles.unread}>
-                    <Txt variant="monoSm" color={C.paper}>{unread}</Txt>
-                  </View>
-                ) : null}
-                <Feather name="chevron-right" size={15} color={C.faint} />
-              </Pressable>
-            ))}
-          </Card>
-        </View>
-
-        <Button title="Sign out" variant="outline" icon="log-out" onPress={signOut} style={{ marginTop: 20 }} />
-        <Txt variant="monoSm" color={C.faint} center style={{ marginTop: 14 }}>MANGUCODES · V1.0 · BUILT IN THE LAB</Txt>
+        ) : (
+          <>
+            {identity}
+            {menu}
+          </>
+        )}
       </ScrollView>
     </Screen>
   );
 }
-
-const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  staff: { backgroundColor: C.cobaltSoft, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2 },
-  edit: { width: 44, height: 44, borderRadius: 13, backgroundColor: C.cream, borderWidth: 1, borderColor: C.lineDark, alignItems: "center" as const, justifyContent: "center" as const },
-  interest: { backgroundColor: C.cream, borderWidth: 1, borderColor: C.line, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  achievement: {
-    width: "48.6%" as const,
-    backgroundColor: C.cream,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: RADIUS.md,
-    padding: 12,
-  },
-  achievementIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line, alignItems: "center" as const, justifyContent: "center" as const },
-  menuRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 11, paddingHorizontal: 14, paddingVertical: 13 },
-  menuIcon: { width: 30, height: 30, borderRadius: 8, backgroundColor: C.paper, alignItems: "center" as const, justifyContent: "center" as const },
-  unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.cobalt, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: 5 },
-});

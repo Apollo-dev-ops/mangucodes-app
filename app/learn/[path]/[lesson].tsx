@@ -125,8 +125,8 @@ export default function LessonScreen() {
         {justDone || done ? (
           <Card tone="lime" style={{ marginTop: 24, borderColor: C.ink }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" }}>
-                <Feather name="check" size={17} color={C.lime} />
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.cobalt, alignItems: "center", justifyContent: "center" }}>
+                <Feather name="check" size={17} color={C.white} />
               </View>
               <View style={{ flex: 1 }}>
                 <Txt variant="bodyBold">{justDone ? "Lesson complete. +25 XP" : "You have completed this lesson."}</Txt>
@@ -175,7 +175,7 @@ export default function LessonScreen() {
           />
           {next ? (
             <Pressable onPress={() => router.replace(`/learn/${path.slug}/${next.slug}`)} style={styles.nextButton}>
-              <Feather name="arrow-right" size={20} color={C.ink} />
+              <Feather name="arrow-right" size={20} color={C.onAccent} />
             </Pressable>
           ) : null}
         </View>

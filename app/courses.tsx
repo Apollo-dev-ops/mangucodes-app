@@ -28,7 +28,7 @@ export default function CoursesScreen() {
     <Screen responsive={responsive}>
       <BackBar right={<Chip label="LEARNING STUDIO" tone="lime" />} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 960, alignSelf: "center" }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -46,7 +46,7 @@ export default function CoursesScreen() {
       >
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>COURSES</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>A full programme.</Txt>
-        <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 360 }}>
+        <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 560 }}>
           Courses join learning paths into one order. Finish a path, then move to the next.
         </Txt>
 

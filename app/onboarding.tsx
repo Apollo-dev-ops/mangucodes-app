@@ -142,16 +142,16 @@ export default function Onboarding() {
                       onPress={() => setLevel(option.value)}
                       style={({ pressed }) => [
                         styles.levelRow,
-                        active && { backgroundColor: C.ink, borderColor: C.ink },
+                        active && { backgroundColor: C.cobaltSoft, borderColor: C.cobalt },
                         pressed && { opacity: 0.85 },
                       ]}
                     >
                       <View style={{ flex: 1 }}>
-                        <Txt variant="bodyBold" color={active ? C.paper : C.ink}>{option.label}</Txt>
-                        <Txt variant="caption" color={active ? C.muted : C.muted} style={{ marginTop: 2 }}>{option.body}</Txt>
+                        <Txt variant="bodyBold" color={active ? C.cobalt : C.ink}>{option.label}</Txt>
+                        <Txt variant="caption" color={active ? C.inkSoft : C.muted} style={{ marginTop: 2 }}>{option.body}</Txt>
                       </View>
-                      <View style={[styles.radio, active && { backgroundColor: C.lime, borderColor: C.lime }]}>
-                        {active ? <Feather name="check" size={13} color={C.ink} /> : null}
+                      <View style={[styles.radio, active && { backgroundColor: C.cobalt, borderColor: C.cobalt }]}>
+                        {active ? <Feather name="check" size={13} color={C.onAccent} /> : null}
                       </View>
                     </Pressable>
                   );
@@ -183,12 +183,12 @@ export default function Onboarding() {
                     onPress={() => setDailyGoal(goal)}
                     style={({ pressed }) => [
                       styles.goal,
-                      dailyGoal === goal && { backgroundColor: C.lime, borderColor: C.ink },
+                      dailyGoal === goal && { backgroundColor: C.lime, borderColor: C.lime },
                       pressed && { opacity: 0.8 },
                     ]}
                   >
-                    <Txt variant="title" style={{ fontSize: 24, lineHeight: 28 }}>{goal}</Txt>
-                    <Txt variant="label" color={C.muted}>A DAY</Txt>
+                    <Txt variant="title" color={dailyGoal === goal ? C.onAccent : C.ink} style={{ fontSize: 24, lineHeight: 28 }}>{goal}</Txt>
+                    <Txt variant="label" color={dailyGoal === goal ? C.onAccent : C.muted}>A DAY</Txt>
                   </Pressable>
                 ))}
               </View>

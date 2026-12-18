@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 
 import { githubIssues, githubPullRequests, githubWebhookDeliveries, kanbanCards, projects } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { notifyUser } from "../notifications";
 
 type WebhookRepository = { id?: number; full_name?: string };
 
@@ -104,6 +105,15 @@ export async function applyGithubPullRequest(projectId: number, pull: WebhookPul
       prNumber: number,
       createdBy: 0,
     });
+    const owner = await db.select({ userId: projects.userId, slug: projects.slug }).from(projects).where(eq(projects.id, projectId)).limit(1);
+    if (owner[0]) {
+      await notifyUser({
+        userId: owner[0].userId,
+        kind: "kanban",
+        title: `New pull request #${number}: ${values.title}`,
+        link: `/project/${owner[0].slug}/kanban`,
+      });
+    }
   }
 }
 
@@ -144,6 +154,15 @@ export async function applyGithubIssue(projectId: number, issue: WebhookIssue) {
       issueNumber: number,
       createdBy: 0,
     });
+    const owner = await db.select({ userId: projects.userId, slug: projects.slug }).from(projects).where(eq(projects.id, projectId)).limit(1);
+    if (owner[0]) {
+      await notifyUser({
+        userId: owner[0].userId,
+        kind: "kanban",
+        title: `New issue #${number}: ${values.title}`,
+        link: `/project/${owner[0].slug}/kanban`,
+      });
+    }
   }
 }
 

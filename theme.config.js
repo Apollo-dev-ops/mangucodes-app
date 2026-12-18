@@ -1,32 +1,52 @@
+/**
+ * ManguCodes 2.0 semantic colour tokens.
+ * Approved palette: light editorial paper + cobalt accent; dark ink + soft periwinkle accent.
+ * Every UI colour comes from these tokens. Run docs/DESIGN_SYSTEM.md for contrast notes.
+ */
 /** @type {const} */
 const themeColors = {
-  primary: { light: "#5366E8", dark: "#6675F5" },
-  primaryHover: { light: "#4054D1", dark: "#7D89FF" },
-  background: { light: "#F5F7FB", dark: "#0B0E14" },
-  surface: { light: "#FFFFFF", dark: "#151E2B" },
-  surfaceSecondary: { light: "#EDF0F6", dark: "#111722" },
-  elevated: { light: "#F0F2F8", dark: "#1C2939" },
-  hover: { light: "#E9EDF5", dark: "#243248" },
-  accentSurface: { light: "#E9EDF4", dark: "#202B3B" },
-  foreground: { light: "#192235", dark: "#F1F4FA" },
-  secondaryText: { light: "#56647A", dark: "#A2AEC1" },
-  muted: { light: "#8490A3", dark: "#718097" },
-  mutedText: { light: "#56647A", dark: "#A2AEC1" },
-  border: { light: "#DDE3ED", dark: "#29374A" },
-  subtleBorder: { light: "#E9EDF4", dark: "#202B3B" },
-  success: { light: "#168B69", dark: "#65D6AD" },
-  successSurface: { light: "#E4F5EF", dark: "#153A31" },
-  warning: { light: "#B77932", dark: "#F0B96D" },
-  warningSurface: { light: "#FBF1DF", dark: "#3A2D1B" },
-  error: { light: "#D34F5C", dark: "#F17F89" },
-  errorSurface: { light: "#FBE8EB", dark: "#3B2027" },
-  info: { light: "#327BCB", dark: "#7DBBFF" },
-  infoSurface: { light: "#E4F0FC", dark: "#182E46" },
-  codeBackground: { light: "#192235", dark: "#0B0E14" },
-  codeForeground: { light: "#F1F4FA", dark: "#F1F4FA" },
-  onPrimary: { light: "#FFFFFF", dark: "#FFFFFF" },
-  warmAccent: { light: "#7869D9", dark: "#A99BFF" },
-  ochre: { light: "#B77932", dark: "#F0B96D" },
+  // Accent
+  primary: { light: "#1525C5", dark: "#A9B4FF" },
+  primaryHover: { light: "#101DA5", dark: "#E9ECFF" },
+  accentSurface: { light: "#E9ECFF", dark: "#202A60" },
+  onPrimary: { light: "#FFFFFF", dark: "#08080B" },
+
+  // Surfaces
+  background: { light: "#F1F4F7", dark: "#08080B" },
+  surface: { light: "#FFFFFF", dark: "#15161D" },
+  surfaceSecondary: { light: "#E9EDF3", dark: "#20212A" },
+  elevated: { light: "#FFFFFF", dark: "#20212A" },
+  hover: { light: "#E4E9F0", dark: "#2A2C38" },
+
+  // Text
+  foreground: { light: "#08080B", dark: "#FFFFFF" },
+  secondaryText: { light: "#616164", dark: "#BFC3DC" },
+  muted: { light: "#7C8E9C", dark: "#9298AB" },
+  mutedText: { light: "#616164", dark: "#9298AB" },
+
+  // Lines
+  border: { light: "#D9DEE7", dark: "#343746" },
+  subtleBorder: { light: "#E4E8EE", dark: "#242632" },
+
+  // Status
+  success: { light: "#19765E", dark: "#68C6A1" },
+  successSurface: { light: "#E2F2EC", dark: "#153A30" },
+  warning: { light: "#A66A19", dark: "#E7B65F" },
+  warningSurface: { light: "#F8EDDD", dark: "#3A2D19" },
+  error: { light: "#B84754", dark: "#E17B87" },
+  errorSurface: { light: "#F9E6E9", dark: "#3B2127" },
+  info: { light: "#135E71", dark: "#4C9EAA" },
+  infoSurface: { light: "#E0EDF0", dark: "#16343C" },
+  deepTeal: { light: "#135E71", dark: "#4C9EAA" },
+  tealSurface: { light: "#E0EDF0", dark: "#16343C" },
+
+  // Code
+  codeBackground: { light: "#15161D", dark: "#0E0F14" },
+  codeForeground: { light: "#F1F4FA", dark: "#E6E8F2" },
+
+  // Aliases kept for existing consumers
+  warmAccent: { light: "#135E71", dark: "#4C9EAA" },
+  ochre: { light: "#A66A19", dark: "#E7B65F" },
 };
 
 module.exports = { themeColors };

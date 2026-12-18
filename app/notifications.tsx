@@ -58,7 +58,7 @@ export default function NotificationsScreen() {
           ) : undefined
         }
       />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30, width: "100%", maxWidth: 880, alignSelf: "center" }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>YOUR INBOX</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Notifications.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
@@ -81,8 +81,8 @@ export default function NotificationsScreen() {
               >
                 <Card style={{ padding: 13, backgroundColor: item.read ? C.cream : C.limeSoft, borderColor: item.read ? C.line : C.lineDark }}>
                   <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 11 }}>
-                    <View style={[styles.icon, !item.read && { backgroundColor: C.lime, borderColor: C.ink }]}>
-                      <Feather name={ICONS[item.kind] ?? "info"} size={15} color={C.ink} />
+                    <View style={[styles.icon, !item.read && { backgroundColor: C.cobalt, borderColor: C.cobalt }]}>
+                      <Feather name={ICONS[item.kind] ?? "info"} size={15} color={item.read ? C.ink : C.onAccent} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
