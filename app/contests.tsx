@@ -79,12 +79,12 @@ export default function ContestsScreen() {
           </View>
         )}
 
-        <Card tone="ink" style={{ marginTop: 20 }}>
-          <Txt variant="label" color={C.lime}>HOUSE RULES</Txt>
+        <Card style={{ marginTop: 20, backgroundColor: C.cobalt, borderWidth: 0 }}>
+          <Txt variant="label" color={C.paper}>HOUSE RULES</Txt>
           <Txt variant="body" color={C.paper} style={{ marginTop: 8, lineHeight: 22 }}>
             Work alone unless the contest says otherwise. No AI assistants during a timed round. Ask a mentor if a statement is unclear, not for the answer.
           </Txt>
-          <Txt variant="monoSm" color={C.muted} style={{ marginTop: 10 }}>— THE MANGUCODES COMMITTEE</Txt>
+          <Txt variant="monoSm" color={C.paper} style={{ marginTop: 10, opacity: 0.85 }}>— THE MANGUCODES COMMITTEE</Txt>
         </Card>
       </ScrollView>
     </Screen>

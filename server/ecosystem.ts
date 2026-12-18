@@ -16,6 +16,7 @@ import {
   kanbanCards,
   messages,
   posts,
+  profiles,
   projects,
   supportTickets,
 } from "../drizzle/schema";
@@ -362,6 +363,7 @@ export const discordRouter = router({
     return {
       configured: configuration.configured,
       missing: configuration.missing,
+      botConfigured: Boolean((process.env.DISCORD_BOT_TOKEN ?? "").trim()),
       connected: Boolean(rows[0]),
       username: rows[0]?.username ?? null,
       guildName: rows[0]?.guildName ?? null,
@@ -434,6 +436,60 @@ export async function enqueueDiscordRelay(db: Db, channelId: number, messageId: 
   const bridges = await db.select().from(discordBridges).where(and(eq(discordBridges.channelId, channelId), eq(discordBridges.enabled, true))).limit(1);
   if (!bridges[0]) return;
   await db.insert(discordRelayQueue).values({ bridgeId: bridges[0].id, messageId }).onConflictDoNothing();
+}
+
+/**
+ * Send queued Commons messages to bridged Discord channels with a bot token.
+ * Rows are retried up to five times, then marked failed. When
+ * DISCORD_BOT_TOKEN is not set this does nothing and returns skipped: true.
+ */
+export async function processDiscordRelayQueue(limit = 20) {
+  const token = (process.env.DISCORD_BOT_TOKEN ?? "").trim();
+  if (!token) return { sent: 0, failed: 0, skipped: true };
+  const db = await getDb();
+  if (!db) return { sent: 0, failed: 0, skipped: true };
+  const rows = await db
+    .select({
+      id: discordRelayQueue.id,
+      attempts: discordRelayQueue.attempts,
+      discordChannelId: discordBridges.discordChannelId,
+      content: messages.content,
+      authorName: profiles.displayName,
+    })
+    .from(discordRelayQueue)
+    .innerJoin(discordBridges, eq(discordRelayQueue.bridgeId, discordBridges.id))
+    .innerJoin(messages, eq(discordRelayQueue.messageId, messages.id))
+    .leftJoin(profiles, eq(messages.authorId, profiles.userId))
+    .where(and(eq(discordRelayQueue.status, "pending"), eq(discordBridges.enabled, true)))
+    .orderBy(asc(discordRelayQueue.id))
+    .limit(limit);
+  let sent = 0;
+  let failed = 0;
+  for (const row of rows) {
+    const content = `**${row.authorName ?? "Member"}**: ${row.content}`.slice(0, 2000);
+    try {
+      const response = await fetch(`https://discord.com/api/v10/channels/${row.discordChannelId}/messages`, {
+        method: "POST",
+        headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ content }),
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 200);
+        throw new Error(`Discord returned ${response.status}. ${detail}`.slice(0, 300));
+      }
+      await db.update(discordRelayQueue).set({ status: "sent", attempts: row.attempts + 1, detail: null }).where(eq(discordRelayQueue.id, row.id));
+      sent += 1;
+    } catch (error) {
+      const attempts = row.attempts + 1;
+      const status = attempts >= 5 ? "failed" : "pending";
+      await db
+        .update(discordRelayQueue)
+        .set({ status, attempts, detail: error instanceof Error ? error.message.slice(0, 300) : "Unknown error" })
+        .where(eq(discordRelayQueue.id, row.id));
+      failed += 1;
+    }
+  }
+  return { sent, failed, skipped: false };
 }
 
 export const discordCrypto = { encrypt: encryptGithubSecret, decrypt: decryptGithubSecret };

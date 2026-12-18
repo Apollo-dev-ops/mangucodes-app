@@ -1,16 +1,19 @@
 import React from "react";
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { C, F, RADIUS } from "@/constants/design";
+import { F, RADIUS } from "@/constants/design";
+import { useDesignColors } from "@/hooks/use-design-colors";
 
-function Inline({ text, color = C.ink }: { text: string; color?: string }) {
+function Inline({ text, color }: { text: string; color?: string }) {
+  const C = useDesignColors();
+  const textColor = color ?? C.ink;
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g).filter((part) => part !== "");
   return (
     <>
       {parts.map((part, index) => {
         if (part.startsWith("**") && part.endsWith("**")) {
           return (
-            <Text key={index} style={{ fontFamily: F.sansBold, color }}>
+            <Text key={index} style={{ fontFamily: F.sansBold, color: textColor }}>
               {part.slice(2, -2)}
             </Text>
           );
@@ -35,7 +38,7 @@ function Inline({ text, color = C.ink }: { text: string; color?: string }) {
         }
         if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
           return (
-            <Text key={index} style={{ fontFamily: F.italic, color }}>
+            <Text key={index} style={{ fontFamily: F.italic, color: textColor }}>
               {part.slice(1, -1)}
             </Text>
           );
@@ -52,7 +55,7 @@ function Inline({ text, color = C.ink }: { text: string; color?: string }) {
             </Text>
           );
         }
-        return <Text key={index} style={{ color }}>{part}</Text>;
+        return <Text key={index} style={{ color: textColor }}>{part}</Text>;
       })}
     </>
   );
@@ -158,6 +161,8 @@ function parse(markdown: string): Block[] {
 }
 
 export function Markdown({ content }: { content: string }) {
+  const C = useDesignColors();
+  const styles = createStyles(C);
   const blocks = React.useMemo(() => parse(content), [content]);
 
   return (
@@ -251,7 +256,7 @@ export function Markdown({ content }: { content: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: ReturnType<typeof useDesignColors>) => StyleSheet.create({
   h1: { fontFamily: F.display, fontSize: 27, lineHeight: 32, color: C.ink, letterSpacing: -0.5 },
   h2: { fontFamily: F.display, fontSize: 21, lineHeight: 27, color: C.ink, letterSpacing: -0.2 },
   h3: { fontFamily: F.sansBold, fontSize: 15, lineHeight: 21, color: C.ink, letterSpacing: 0.1 },
@@ -268,11 +273,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: "#2C2C2E",
+    borderBottomColor: C.lineDark,
   },
-  codeLang: { fontFamily: F.mono, fontSize: 10, color: C.lime, letterSpacing: 1.2, textTransform: "uppercase" },
+  codeLang: { fontFamily: F.mono, fontSize: 10, color: C.codeText, letterSpacing: 1.2, textTransform: "uppercase" },
   codeDots: { flexDirection: "row", gap: 4 },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: "#4A4A4C" },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.muted },
   code: { fontFamily: F.mono, fontSize: 12, lineHeight: 19, color: C.codeText },
   rule: { height: 1, backgroundColor: C.line, marginVertical: 4 },
 });

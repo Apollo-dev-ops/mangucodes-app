@@ -45,7 +45,7 @@ export default function AiAssistantScreen() {
         <ScrollView style={{ flex: 1, marginTop: 12 }} contentContainerStyle={{ gap: 10 }}>
           {messages.length === 0 ? <Card><Txt variant="body" color={C.muted}>Ask anything about code, lessons, or the community.</Txt></Card> : null}
           {messages.map((m, i) => (
-            <View key={i} style={{ padding: 10, borderRadius: 10, backgroundColor: m.role === "user" ? C.cream : C.white, borderWidth: 1, borderColor: C.line }}>
+            <View key={i} style={{ padding: 10, borderRadius: 10, backgroundColor: m.role === "user" ? C.accentSurface : C.surface, borderWidth: 1, borderColor: C.line }}>
               <Txt variant="caption" color={C.muted}>{m.role}</Txt>
               <Txt variant="body" color={C.ink} style={{ marginTop: 4 }}>{m.content}</Txt>
             </View>

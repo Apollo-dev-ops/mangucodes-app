@@ -91,28 +91,28 @@ export default function ContestScreen() {
             </View>
           </Card>
         ) : upcoming ? (
-          <Card tone="ink" style={{ marginTop: 14 }}>
+          <Card style={{ marginTop: 14, backgroundColor: C.cobalt, borderWidth: 0 }}>
             {contest.registered ? (
               <>
-                <Txt variant="label" color={C.lime}>YOU&apos;RE IN</Txt>
+                <Txt variant="label" color={C.paper}>YOU&apos;RE IN</Txt>
                 <Txt variant="heading" color={C.paper} style={{ marginTop: 6 }}>Your spot is reserved.</Txt>
-                <Txt variant="caption" color={C.muted} style={{ marginTop: 4 }}>
+                <Txt variant="caption" color={C.paper} style={{ marginTop: 4, opacity: 0.88 }}>
                   Starts {countdown(contest.startsAt)}. We will keep a seat for you.
                 </Txt>
                 <Pressable onPress={() => unregister.mutate({ contestId: contest.id })} style={{ marginTop: 18 }}>
-                  <Txt variant="monoSm" color={C.muted}>CHANGE YOUR MIND? CANCEL REGISTRATION</Txt>
+                  <Txt variant="monoSm" color={C.paper}>CHANGE YOUR MIND? CANCEL REGISTRATION</Txt>
                 </Pressable>
               </>
             ) : (
               <>
-                <Txt variant="label" color={C.lime}>STARTS {countdown(contest.startsAt).toUpperCase()}</Txt>
+                <Txt variant="label" color={C.paper}>STARTS {countdown(contest.startsAt).toUpperCase()}</Txt>
                 <Txt variant="heading" color={C.paper} style={{ marginTop: 6 }}>Register to reserve your spot.</Txt>
-                <Txt variant="caption" color={C.muted} style={{ marginTop: 4 }}>
+                <Txt variant="caption" color={C.paper} style={{ marginTop: 4, opacity: 0.88 }}>
                   {contest.registeredCount} {contest.registeredCount === 1 ? "member" : "members"} already registered.
                 </Txt>
                 <Button
                   title="Register for this contest"
-                  variant="lime"
+                  variant="secondary"
                   icon="arrow-right"
                   onPress={() => (user ? register.mutate({ contestId: contest.id }) : router.push("/welcome"))}
                   loading={register.isPending}

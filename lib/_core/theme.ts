@@ -63,21 +63,21 @@ export type ThemeColorPalette = (typeof Colors)[ColorScheme];
 
 export const Fonts = Platform.select({
   ios: {
-    sans: "Inter",
-    serif: "ui-serif",
+    sans: "DM Sans",
+    serif: "Space Grotesk",
     rounded: "Space Grotesk",
-    mono: "ui-monospace",
+    mono: "JetBrains Mono",
   },
   default: {
-    sans: "Inter",
-    serif: "serif",
+    sans: "DM Sans",
+    serif: "Space Grotesk",
     rounded: "Space Grotesk",
-    mono: "monospace",
+    mono: "JetBrains Mono",
   },
   web: {
-    sans: "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-    serif: "Georgia, 'Times New Roman', serif",
-    rounded: "'Space Grotesk', Inter, system-ui, sans-serif",
-    mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+    sans: "'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    serif: "'Space Grotesk', Georgia, 'Times New Roman', serif",
+    rounded: "'Space Grotesk', 'DM Sans', system-ui, sans-serif",
+    mono: "'JetBrains Mono', SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
   },
 });

@@ -94,8 +94,8 @@ export default function EventsScreen() {
           </>
         )}
 
-        <Card tone="ink" style={{ marginTop: 24 }}>
-          <Txt variant="label" color={C.lime}>CAN&apos;T MAKE IT?</Txt>
+        <Card style={{ marginTop: 24, backgroundColor: C.cobalt, borderWidth: 0 }}>
+          <Txt variant="label" color={C.paper}>CAN&apos;T MAKE IT?</Txt>
           <Txt variant="body" color={C.paper} style={{ marginTop: 6, lineHeight: 22 }}>
             Cancel your registration so someone else can take the seat. Materials are posted in The Lab afterwards.
           </Txt>

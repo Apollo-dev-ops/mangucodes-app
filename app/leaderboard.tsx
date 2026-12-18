@@ -105,8 +105,8 @@ export default function LeaderboardScreen() {
               ) : null}
             </Card>
 
-            <Card tone="ink" style={{ marginTop: 20 }}>
-              <Txt variant="label" color={C.lime}>HOW XP WORKS</Txt>
+            <Card style={{ marginTop: 20 }}>
+              <Txt variant="label" color={C.cobalt}>HOW XP WORKS</Txt>
               <View style={{ gap: 7, marginTop: 10 }}>
                 {[
                   ["Complete a lesson", "+25 XP"],
@@ -117,8 +117,8 @@ export default function LeaderboardScreen() {
                   ["Have your answer accepted", "+40 XP"],
                 ].map(([label, xp]) => (
                   <View key={label} style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                    <Txt variant="caption" color={C.muted}>{label}</Txt>
-                    <Txt variant="monoSm" color={C.lime}>{xp}</Txt>
+                    <Txt variant="caption" color={C.inkSoft}>{label}</Txt>
+                    <Txt variant="monoSm" color={C.cobalt}>{xp}</Txt>
                   </View>
                 ))}
               </View>

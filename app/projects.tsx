@@ -30,7 +30,7 @@ export default function ProjectsScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={user ? <Pressable onPress={() => router.push("/project/new")} style={styles.add}><Feather name="plus" size={16} color={C.ink} /></Pressable> : undefined} />
+      <BackBar right={user ? <Pressable accessibilityRole="button" accessibilityLabel="Start a project" onPress={() => router.push("/project/new")} style={styles.add}><Feather name="plus" size={16} color={C.onAccent} /></Pressable> : undefined} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>BUILD LOG</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Projects.</Txt>

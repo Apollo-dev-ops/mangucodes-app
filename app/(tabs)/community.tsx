@@ -1,47 +1,49 @@
-import { useResponsive } from "@/hooks/use-responsive";
-import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
-import { Avatar, BrandHeader, Button, Card, Chip, ErrorView, Screen, Segmented, Skeleton, Txt } from "@/components/kit";
+import { Avatar, Badge, BrandHeader, Button, Card, Chip, EmptyState, ErrorView, IconButton, ListRow, Screen, Segmented, Skeleton, Tabs, Txt } from "@/components/kit";
 import { PostCard } from "@/components/post-card";
-
 import { useAuth } from "@/hooks/use-auth";
+import { useDesignColors } from "@/hooks/use-design-colors";
+import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
 
-type Destination =
-  | "overview"
-  | "conversations"
-  | "communities"
-  | "messages"
-  | "live"
-  | "discover"
-  | "saved"
-  | "activity";
+type Destination = "conversations" | "communities" | "overview" | "live" | "messages" | "discover" | "saved" | "activity";
 
-const DESTINATIONS: { value: Destination; label: string; icon: string }[] = [
-  { value: "overview", label: "Overview", icon: "grid" },
-  { value: "conversations", label: "Conversations", icon: "message-square" },
-  { value: "communities", label: "Communities", icon: "users" },
-  { value: "messages", label: "Messages", icon: "inbox" },
-  { value: "live", label: "Live", icon: "radio" },
-  { value: "discover", label: "Discover", icon: "compass" },
-  { value: "saved", label: "Saved", icon: "bookmark" },
-  { value: "activity", label: "Activity", icon: "bell" },
+const TABS: { value: Destination; label: string }[] = [
+  { value: "conversations", label: "Conversations" },
+  { value: "communities", label: "Communities" },
+  { value: "overview", label: "Overview" },
+  { value: "messages", label: "Messages" },
+  { value: "live", label: "Live" },
+  { value: "discover", label: "Discover" },
+  { value: "saved", label: "Saved" },
+  { value: "activity", label: "Activity" },
+];
+
+const QUICK_LINKS: { icon: keyof typeof Feather.glyphMap; title: string; subtitle: string; route: Href }[] = [
+  { icon: "hash", title: "Channels", subtitle: "Persistent spaces for conversation", route: "/channels" },
+  { icon: "inbox", title: "Messages", subtitle: "Direct and group conversations", route: "/messages" },
+  { icon: "bookmark", title: "Saved", subtitle: "Messages, threads and resources you kept", route: "/saved" },
+  { icon: "shield", title: "Moderation", subtitle: "Reports and review tools", route: "/moderation" },
+  { icon: "bell", title: "Notifications", subtitle: "Mentions, replies and direct message preferences", route: "/notification-settings" },
+  { icon: "user", title: "Commons profile", subtitle: "How you appear in the Commons", route: "/commons-profile" },
+  { icon: "cpu", title: "AI assistant", subtitle: "Your study and code helper", route: "/ai-assistant" },
 ];
 
 export default function CommunityScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const styles = createStyles(C);
+  const { isDesktop } = responsive;
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [sort, setSort] = useState<"hot" | "new">("hot");
   const [community, setCommunity] = useState("all");
   const [destination, setDestination] = useState<Destination>("conversations");
+  const gutter = responsive.isMobile ? 16 : 24;
 
   const handleDestination = (value: Destination) => {
     if (value === "discover") { router.push("/search"); return; }
@@ -62,293 +64,258 @@ export default function CommunityScreen() {
     onError: () => router.push("/welcome"),
   });
 
+  const rail = (
+    <Card padded={false}>
+      <View style={{ padding: 8 }}>
+        <Txt variant="label" color={C.muted} style={{ paddingHorizontal: 8, paddingTop: 6, paddingBottom: 4 }}>Browse</Txt>
+        {TABS.slice(0, 5).map((item) => (
+          <ListRow
+            key={item.value}
+            icon={item.value === "conversations" ? "message-square" : item.value === "communities" ? "users" : item.value === "overview" ? "grid" : item.value === "messages" ? "inbox" : "radio"}
+            title={item.label}
+            showChevron={false}
+            selected={destination === item.value}
+            onPress={() => handleDestination(item.value)}
+            style={{ minHeight: 42, paddingVertical: 8 }}
+          />
+        ))}
+        <Txt variant="label" color={C.muted} style={{ paddingHorizontal: 8, paddingTop: 12, paddingBottom: 4 }}>Manage</Txt>
+        {QUICK_LINKS.filter((item) => item.title !== "Messages").map((item) => (
+          <ListRow
+            key={item.title}
+            icon={item.icon}
+            title={item.title}
+            showChevron={false}
+            onPress={() => router.push(item.route)}
+            style={{ minHeight: 42, paddingVertical: 8 }}
+          />
+        ))}
+      </View>
+    </Card>
+  );
+
   const renderDestination = () => {
     switch (destination) {
       case "overview":
         return (
-          <View style={{ gap: 14, marginTop: 12 }}>
-            <Card style={{ padding: 16 }}>
-              <Txt variant="label" color={C.cobalt}>WELCOME TO THE COMMONS</Txt>
-              <Txt variant="heading" style={{ marginTop: 6 }}>Your community hub.</Txt>
-              <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
-                Channels, communities, messages and activity all live here. Pick a
-                destination above to get started.
-              </Txt>
-            </Card>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-              <Pressable onPress={() => router.push("/channels")} style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}>
-                <Feather name="hash" size={18} color={C.cobalt} />
-                <Txt variant="bodyBold" style={{ marginTop: 6 }}>Channels</Txt>
-              </Pressable>
-              <Pressable onPress={() => router.push("/messages")} style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}>
-                <Feather name="inbox" size={18} color={C.cobalt} />
-                <Txt variant="bodyBold" style={{ marginTop: 6 }}>Messages</Txt>
-              </Pressable>
-              <Pressable onPress={() => router.push("/saved")} style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}>
-                <Feather name="bookmark" size={18} color={C.cobalt} />
-                <Txt variant="bodyBold" style={{ marginTop: 6 }}>Saved</Txt>
-              </Pressable>
-              <Pressable onPress={() => router.push("/moderation")} style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}>
-                <Feather name="shield" size={18} color={C.cobalt} />
-                <Txt variant="bodyBold" style={{ marginTop: 6 }}>Moderation</Txt>
-              </Pressable>
-              <Pressable onPress={() => router.push("/notification-settings")} style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}>
-                <Feather name="bell" size={18} color={C.cobalt} />
-                <Txt variant="bodyBold" style={{ marginTop: 6 }}>Notifs</Txt>
-              </Pressable>
-              <Pressable onPress={() => router.push("/commons-profile")} style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}>
-                <Feather name="user" size={18} color={C.cobalt} />
-                <Txt variant="bodyBold" style={{ marginTop: 6 }}>Profile</Txt>
-              </Pressable>
-              <Pressable onPress={() => router.push("/ai-assistant")} style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}>
-                <Feather name="cpu" size={18} color={C.cobalt} />
-                <Txt variant="bodyBold" style={{ marginTop: 6 }}>AI</Txt>
-              </Pressable>
-              {DESTINATIONS.filter((d) => d.value !== "overview").map((d) => (
-                <Pressable
-                  key={d.value}
-                  onPress={() => setDestination(d.value)}
-                  style={({ pressed }) => [styles.destCard, pressed && { opacity: 0.8 }]}
-                >
-                  <Feather name={d.icon as any} size={18} color={C.cobalt} />
-                  <Txt variant="bodyBold" style={{ marginTop: 6 }}>{d.label}</Txt>
-                </Pressable>
+          <View style={{ marginTop: 12 }}>
+            <Txt variant="body" color={C.inkSoft} style={{ marginBottom: 12 }}>
+              Channels, communities, messages and activity all live here.
+            </Txt>
+            <Card padded={false}>
+              {QUICK_LINKS.map((item, index) => (
+                <View key={item.title} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
+                  <ListRow icon={item.icon} title={item.title} subtitle={item.subtitle} onPress={() => router.push(item.route)} style={{ borderRadius: 0 }} />
+                </View>
               ))}
-            </View>
+            </Card>
           </View>
         );
       case "communities":
         return (
-          <View style={{ gap: 10, marginTop: 12 }}>
-            <Txt variant="body" color={C.muted}>
-              Browse and join communities. Tap a chip to filter conversations.
+          <View style={{ marginTop: 12 }}>
+            <Txt variant="body" color={C.inkSoft} style={{ marginBottom: 12 }}>
+              Choose a space to filter conversations.
             </Txt>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 8 }}>
-              <Chip label="✳ All spaces" active={community === "all"} onPress={() => { setCommunity("all"); setDestination("conversations"); }} />
-              {(communities.data ?? []).map((item) => (
-                <Chip
-                  key={item.slug}
-                  label={`${item.icon} ${item.name}`}
-                  active={community === item.slug}
-                  onPress={() => { setCommunity(item.slug); setDestination("conversations"); }}
+            <Card padded={false}>
+              <View style={{ borderBottomWidth: 1, borderBottomColor: C.line }}>
+                <ListRow
+                  icon="grid"
+                  title="All spaces"
+                  selected={community === "all"}
+                  onPress={() => { setCommunity("all"); setDestination("conversations"); }}
+                  style={{ borderRadius: 0 }}
                 />
+              </View>
+              {(communities.data ?? []).map((item, index) => (
+                <View key={item.slug} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
+                  <ListRow
+                    icon="hash"
+                    title={item.name}
+                    selected={community === item.slug}
+                    onPress={() => { setCommunity(item.slug); setDestination("conversations"); }}
+                    style={{ borderRadius: 0 }}
+                  />
+                </View>
               ))}
-            </ScrollView>
+            </Card>
           </View>
-        );
-      case "messages":
-        return (
-          <Card style={{ marginTop: 12, padding: 16 }}>
-            <Txt variant="bodyBold">Direct and group messages</Txt>
-            <Txt variant="caption" color={C.muted} style={{ marginTop: 5 }}>
-              Coming soon. One-to-one and group conversations will appear here.
-            </Txt>
-          </Card>
         );
       case "live":
         return (
-          <Card style={{ marginTop: 12, padding: 16 }}>
-            <Txt variant="bodyBold">Live sessions</Txt>
-            <Txt variant="caption" color={C.muted} style={{ marginTop: 5 }}>
-              Coming soon. Voice rooms, study sessions and events will appear here.
-            </Txt>
-          </Card>
+          <View style={{ marginTop: 12 }}>
+            <EmptyState icon="radio" title="Live sessions are coming soon." body="Voice rooms, study sessions and events will appear here." />
+          </View>
         );
-      case "discover":
-      case "saved":
-      case "activity":
-        return null;
-      case "conversations":
       default:
         return null;
     }
   };
+
+  const feedSection = (
+    <>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8, gap: 12 }}>
+        <Segmented
+          options={[
+            { value: "hot", label: "Hot" },
+            { value: "new", label: "New" },
+          ]}
+          value={sort}
+          onChange={(value) => setSort(value as "hot" | "new")}
+        />
+        {user ? (
+          <Button title="New post" icon="edit-3" small onPress={() => router.push("/post/new")} />
+        ) : (
+          <Button title="Sign in to post" variant="outline" small onPress={() => router.push("/welcome")} />
+        )}
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 12, paddingRight: gutter }}>
+        <Chip label="All spaces" active={community === "all"} onPress={() => setCommunity("all")} />
+        {(communities.data ?? []).map((item) => (
+          <Chip key={item.slug} label={`${item.icon} ${item.name}`} active={community === item.slug} onPress={() => setCommunity(item.slug)} />
+        ))}
+      </ScrollView>
+
+      {user && suggestions.data?.length ? (
+        <View style={{ marginBottom: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Txt variant="label" color={C.muted}>Members to follow</Txt>
+            <Pressable accessibilityRole="link" accessibilityLabel="Open your network" onPress={() => router.push("/followers")} hitSlop={8}>
+              <Txt variant="caption" color={C.cobalt}>Your network</Txt>
+            </Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 8, paddingRight: gutter }}>
+            {suggestions.data.map((member) => (
+              <Card key={member.userId} style={{ width: 190, padding: 12 }}>
+                <Pressable accessibilityRole="link" accessibilityLabel={`Open ${member.displayName}'s profile`} onPress={() => router.push(`/member/${member.username}`)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Avatar avatar={member.avatar} size={32} />
+                  <View style={{ flex: 1 }}>
+                    <Txt variant="bodyBold" numberOfLines={1}>{member.displayName}</Txt>
+                    <Txt variant="caption" color={C.muted} numberOfLines={1}>@{member.username}</Txt>
+                  </View>
+                </Pressable>
+                <Button title="Follow" variant="outline" small fullWidth onPress={() => followSuggestion.mutate({ username: member.username })} loading={followSuggestion.isPending} style={{ marginTop: 8 }} />
+              </Card>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {feed.isLoading ? (
+        <View style={{ gap: 10 }}>
+          <Skeleton height={140} />
+          <Skeleton height={140} />
+          <Skeleton height={140} />
+        </View>
+      ) : feed.isError ? (
+        <ErrorView message={feed.error.message} onRetry={() => feed.refetch()} />
+      ) : feed.data?.length ? (
+        <Card padded={false}>
+          {feed.data.map((post, index) => (
+            <View key={post.id} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
+              <PostCard
+                post={post as never}
+                onPress={() => router.push(`/post/${post.id}`)}
+                onAuthor={() => router.push(`/member/${post.author.username}`)}
+                onVote={(value) => (user ? vote.mutate({ postId: post.id, value }) : router.push("/welcome"))}
+              />
+            </View>
+          ))}
+        </Card>
+      ) : (
+        <EmptyState icon="message-circle" title="Nothing here yet." body="Have a question or a build to share? Start the conversation." action={user ? "New post" : "Sign in"} onAction={() => router.push(user ? "/post/new" : "/welcome")} />
+      )}
+
+      <View style={{ marginTop: 20, alignItems: "center" }}>
+        <Txt variant="caption" color={C.muted}>Be kind. Show your work. Cite your sources.</Txt>
+      </View>
+    </>
+  );
 
   return (
     <Screen responsive={responsive}>
       <BrandHeader
         right={
           <>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open leaderboard" onPress={() => router.push("/leaderboard")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Feather name="award" size={19} color={C.ink} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Search commons" onPress={() => router.push("/search")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Feather name="search" size={19} color={C.ink} />
-            </Pressable>
+            <IconButton icon="search" accessibilityLabel="Search Commons" tone="ghost" onPress={() => router.push("/search")} />
+            <IconButton icon="inbox" accessibilityLabel="Messages" tone="ghost" onPress={() => router.push("/messages")} />
+            <IconButton icon="award" accessibilityLabel="Open leaderboard" tone="ghost" onPress={() => router.push("/leaderboard")} />
           </>
         }
       />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 110 }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: isDesktop ? 40 : 96 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={feed.isRefetching} onRefresh={() => { feed.refetch(); }} tintColor={C.cobalt} />}
       >
-        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 12, gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+            <Txt variant="label" color={C.cobalt}>Commons</Txt>
             <Txt variant="display" style={{ marginTop: 4 }}>The Commons.</Txt>
           </View>
-          <Txt variant="monoSm" color={C.faint} style={{ marginBottom: 8 }}>{feed.data?.length ?? 0} POSTS</Txt>
+          <Txt variant="caption" color={C.muted} style={{ marginBottom: 4 }}>{feed.data?.length ?? 0} posts</Txt>
         </View>
-        <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
+        <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 560 }}>
           Questions, build logs and honest feedback. Ask small, share early, help someone else.
         </Txt>
 
-        {/* Destination switcher */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 12 }}>
-          {DESTINATIONS.map((d) => (
-            <Chip
-              key={d.value}
-              label={`${d.label}`}
-              active={destination === d.value}
-              onPress={() => handleDestination(d.value)}
-            />
-          ))}
-        </ScrollView>
-
-        {destination !== "conversations" && destination !== "overview" ? renderDestination() : null}
-
-        {destination === "overview" ? renderDestination() : null}
-
-        {destination === "conversations" ? (
-          <>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
-              <Segmented
-                options={[
-                  { value: "hot", label: "Hot" },
-                  { value: "new", label: "New" },
-                ]}
-                value={sort}
-                onChange={(value) => setSort(value as "hot" | "new")}
-              />
-              {user ? (
-                <Pressable onPress={() => router.push("/post/new")} style={({ pressed }) => [styles.compose, pressed && { opacity: 0.8 }]}>
-                  <Feather name="edit-3" size={14} color={C.ink} />
-                  <Txt variant="label" color={C.ink}>SHARE</Txt>
-                </Pressable>
+        {isDesktop ? (
+          <View style={{ flexDirection: "row", gap: 24, alignItems: "flex-start", marginTop: 16 }}>
+            <View style={{ width: 232 }}>
+              {rail}
+              {community !== "all" ? (
+                <View style={{ marginTop: 10 }}>
+                  <Badge label={`Space: ${community}`} tone="accent" />
+                </View>
               ) : null}
             </View>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 14, paddingRight: 20 }}>
-              <Chip label="✳ All spaces" active={community === "all"} onPress={() => setCommunity("all")} />
-              {(communities.data ?? []).map((item) => (
-                <Chip
-                  key={item.slug}
-                  label={`${item.icon} ${item.name}`}
-                  active={community === item.slug}
-                  onPress={() => setCommunity(item.slug)}
-                />
-              ))}
-            </ScrollView>
-
-            {user && suggestions.data?.length ? (
-              <View style={{ marginBottom: 16 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Txt variant="label" color={C.cobalt}>MEMBERS TO FOLLOW</Txt>
-                  <Pressable accessibilityRole="link" onPress={() => router.push("/followers")} hitSlop={8}>
-                    <Txt variant="monoSm" color={C.muted}>YOUR NETWORK</Txt>
-                  </Pressable>
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 9, paddingRight: 20 }}>
-                  {suggestions.data.map((member) => (
-                    <Card key={member.userId} style={{ width: 168, padding: 12 }}>
-                      <Pressable accessibilityRole="link" onPress={() => router.push(`/member/${member.username}`)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                        <Avatar avatar={member.avatar} size={32} />
-                        <View style={{ flex: 1 }}>
-                          <Txt variant="bodyBold" numberOfLines={1}>{member.displayName}</Txt>
-                          <Txt variant="monoSm" color={C.faint} numberOfLines={1}>@{member.username}</Txt>
-                        </View>
-                      </Pressable>
-                      <Button title={`Follow`} variant="lime" small onPress={() => followSuggestion.mutate({ username: member.username })} loading={followSuggestion.isPending} style={{ marginTop: 8 }} />
-                    </Card>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null}
-
-            {feed.isLoading ? (
-              <View style={{ gap: 10 }}>
-                <Skeleton height={150} />
-                <Skeleton height={130} />
-                <Skeleton height={150} />
-              </View>
-            ) : feed.isError ? (
-              <ErrorView message={feed.error.message} onRetry={() => feed.refetch()} />
-            ) : feed.data?.length ? (
-              <View style={{ gap: 11 }}>
-                {feed.data.map((post) => (
-                  <PostCard
-                    key={post.id}
-                    post={post as any}
-                    onPress={() => router.push(`/post/${post.id}`)}
-                    onAuthor={() => router.push(`/member/${post.author.username}`)}
-                    onVote={(value) => (user ? vote.mutate({ postId: post.id, value }) : router.push("/welcome"))}
-                  />
-                ))}
-              </View>
-            ) : (
-              <View style={{ alignItems: "center", padding: 30 }}>
-                <Feather name="message-circle" size={24} color={C.faint} />
-                <Txt variant="body" color={C.muted} style={{ marginTop: 8 }}>Nothing here yet. Have a question or a build to share?</Txt>
-              </View>
-            )}
-
-            <View style={{ marginTop: 22, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" }}>
-              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: C.lime }} />
-              <Txt variant="monoSm" color={C.faint}>BE KIND. SHOW YOUR WORK. CITE YOUR SOURCES.</Txt>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              {destination === "conversations" ? feedSection : renderDestination()}
             </View>
+          </View>
+        ) : (
+          <>
+            <View style={{ marginTop: 12 }}>
+              <Tabs
+                tabs={TABS.map((tab) => ({ value: tab.value, label: tab.label }))}
+                value={destination}
+                onChange={(value) => handleDestination(value as Destination)}
+              />
+            </View>
+            {destination === "conversations" ? feedSection : renderDestination()}
           </>
-        ) : null}
-
+        )}
       </ScrollView>
 
-      <Pressable
-        accessibilityLabel="New post"
-        onPress={() => router.push(user ? "/post/new" : "/welcome")}
-        style={({ pressed }) => [styles.fab, pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] }]}
-      >
-        <Feather name="plus" size={24} color={C.ink} />
-      </Pressable>
+      {!isDesktop && destination === "conversations" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New post"
+          onPress={() => router.push(user ? "/post/new" : "/welcome")}
+          style={({ pressed }) => [
+            {
+              position: "absolute",
+              right: 16,
+              bottom: 16,
+              width: 52,
+              height: 52,
+              borderRadius: 14,
+              backgroundColor: C.cobalt,
+              alignItems: "center",
+              justifyContent: "center",
+              shadowColor: C.code,
+              shadowOpacity: 0.2,
+              shadowRadius: 10,
+              shadowOffset: { width: 0, height: 4 },
+              elevation: 4,
+            },
+            pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
+          ]}
+        >
+          <Feather name="edit-3" size={20} color={C.white} />
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }
-
-const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  compose: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    backgroundColor: C.lime,
-    borderWidth: 1,
-    borderColor: C.ink,
-    borderRadius: 999,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-  },
-  fab: {
-    position: "absolute" as const,
-    right: 20,
-    bottom: 20,
-    width: 54,
-    height: 54,
-    borderRadius: 18,
-    backgroundColor: C.lime,
-    borderWidth: 1.5,
-    borderColor: C.ink,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    shadowColor: C.ink,
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 4,
-  },
-  destCard: {
-    width: 110,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.line,
-    backgroundColor: C.cream,
-  },
-});

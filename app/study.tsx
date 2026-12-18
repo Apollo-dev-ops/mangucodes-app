@@ -42,15 +42,15 @@ export default function StudyScreen() {
   return (
     <Screen responsive={responsive}>
       <BackBar right={<Chip label="FLASHCARDS" tone="lime" />} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 900, alignSelf: "center" }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>RECALL DRILLS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Flashcards.</Txt>
-        <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 360 }}>
+        <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 560 }}>
           Flip a card, say the answer in your head, then grade yourself. Repeat the hard ones.
         </Txt>
 
         {user && stats.data ? (
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
             {[
               { label: "REVIEWED", value: stats.data.reviewed },
               { label: "AGAIN", value: stats.data.again },
@@ -66,7 +66,7 @@ export default function StudyScreen() {
         ) : null}
 
         <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
-          <Button title="New deck" icon="plus" variant="lime" onPress={() => setShowForm((value) => !value)} style={{ flex: 1 }} />
+          <Button title="New deck" icon="plus" variant="lime" onPress={() => setShowForm((value) => !value)} style={responsive.isMobile ? { flex: 1 } : undefined} />
         </View>
 
         {showForm ? (

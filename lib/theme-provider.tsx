@@ -69,6 +69,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       Object.entries(palette).forEach(([token, value]) => {
         root.style.setProperty(`--color-${token}`, value);
       });
+      root.style.backgroundColor = palette.background;
     }
   }, []);
 
@@ -103,6 +104,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         "color-codeBackground": SchemeColors[colorScheme].codeBackground,
         "color-codeForeground": SchemeColors[colorScheme].codeForeground,
         "color-onPrimary": SchemeColors[colorScheme].onPrimary,
+        "color-deepTeal": SchemeColors[colorScheme].deepTeal,
+        "color-tealSurface": SchemeColors[colorScheme].tealSurface,
       }),
     [colorScheme],
   );

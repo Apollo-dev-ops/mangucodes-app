@@ -39,12 +39,12 @@ export default function AboutScreen() {
           </Txt>
         </View>
 
-        <Card tone="ink" style={{ marginTop: 24 }}>
-          <Txt variant="label" color={C.lime}>WHY WE EXIST</Txt>
+        <Card style={{ marginTop: 24, backgroundColor: C.cobalt, borderWidth: 0 }}>
+          <Txt variant="label" color={C.paper}>WHY WE EXIST</Txt>
           <Txt variant="heading" color={C.paper} style={{ marginTop: 8, fontSize: 24, lineHeight: 30 }}>
             Every Mangu boy should leave school able to build with a computer.
           </Txt>
-          <Txt variant="caption" color={C.muted} style={{ marginTop: 8, lineHeight: 19 }}>
+          <Txt variant="caption" color={C.paper} style={{ marginTop: 8, lineHeight: 19, opacity: 0.88 }}>
             Not every member will become a software engineer. But every member should know how to turn an idea into something that runs, and how to ask for help when it does not.
           </Txt>
         </Card>

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -739,9 +739,9 @@ export const appRouter = router({
         const db = await requireDb();
         const conditions = [eq(problems.status, "published")];
         if (input?.platform && input.platform !== "all") conditions.push(eq(problems.platform, input.platform));
-        if (input?.topic && input.topic !== "all") conditions.push(or(eq(problems.topic, input.topic), like(problems.categories, `%"${input.topic}"%`))!);
+        if (input?.topic && input.topic !== "all") conditions.push(or(eq(problems.topic, input.topic), ilike(problems.categories, `%"${input.topic}"%`))!);
         if (input?.difficulty) conditions.push(eq(problems.difficulty, input.difficulty));
-        if (input?.q) conditions.push(or(like(problems.title, `%${input.q}%`), like(problems.topic, `%${input.q}%`), like(problems.categories, `%${input.q}%`), like(problems.externalId, `%${input.q}%`))!);
+        if (input?.q) conditions.push(or(ilike(problems.title, `%${input.q}%`), ilike(problems.topic, `%${input.q}%`), ilike(problems.categories, `%${input.q}%`), ilike(problems.externalId, `%${input.q}%`))!);
         const where = and(...conditions);
         const [totalRow] = await db.select({ total: count() }).from(problems).where(where);
         const page = input?.page ?? 1;
@@ -1109,7 +1109,7 @@ export const appRouter = router({
         const db = await requireDb();
         const conditions = [];
         if (input?.status && input.status !== "all") conditions.push(eq(projects.status, input.status as typeof projects.$inferSelect.status));
-        if (input?.q) conditions.push(or(like(projects.title, `%${input.q}%`), like(projects.techStack, `%${input.q}%`), like(projects.summary, `%${input.q}%`))!);
+        if (input?.q) conditions.push(or(ilike(projects.title, `%${input.q}%`), ilike(projects.techStack, `%${input.q}%`), ilike(projects.summary, `%${input.q}%`))!);
         const rows = await db
           .select({ project: projects, owner: publicAuthor })
           .from(projects)
@@ -1316,7 +1316,7 @@ export const appRouter = router({
           const communityRows = await db.select().from(communities).where(eq(communities.slug, input.community)).limit(1);
           if (communityRows[0]) conditions.push(eq(posts.communityId, communityRows[0].id));
         }
-        if (input?.q) conditions.push(or(like(posts.title, `%${input.q}%`), like(posts.body, `%${input.q}%`))!);
+        if (input?.q) conditions.push(or(ilike(posts.title, `%${input.q}%`), ilike(posts.body, `%${input.q}%`))!);
         const rows = await db
           .select({ post: posts, author: publicAuthor, community: { name: communities.name, slug: communities.slug, icon: communities.icon } })
           .from(posts)
@@ -1781,7 +1781,7 @@ export const appRouter = router({
         if (input.tag) conditions.push(sql`${resources.tags}::text ILIKE ${`%${input.tag}%`}`);
         if (input.q) {
           const term = `%${input.q}%`;
-          conditions.push(or(like(resources.title, term), like(resources.description, term), like(resources.category, term))!);
+          conditions.push(or(ilike(resources.title, term), ilike(resources.description, term), ilike(resources.category, term))!);
         }
         if (input.cursor) conditions.push(sql`${resources.id} < ${input.cursor}`);
         const where = and(...conditions);
@@ -1918,47 +1918,47 @@ export const appRouter = router({
           .select({ id: lessons.id, title: lessons.title, slug: lessons.slug, pathId: lessons.pathId, pathSlug: learningPaths.slug, pathTitle: learningPaths.title })
           .from(lessons)
           .innerJoin(learningPaths, eq(lessons.pathId, learningPaths.id))
-          .where(or(like(lessons.title, term), like(lessons.content, term), like(learningPaths.title, term))!)
+          .where(or(ilike(lessons.title, term), ilike(lessons.content, term), ilike(learningPaths.title, term))!)
           .limit(5),
         db
           .select({ id: problems.id, title: problems.title, slug: problems.slug, topic: problems.topic, difficulty: problems.difficulty })
           .from(problems)
-          .where(or(like(problems.title, term), like(problems.topic, term), like(problems.statement, term))!)
+          .where(or(ilike(problems.title, term), ilike(problems.topic, term), ilike(problems.statement, term))!)
           .limit(5),
         db
           .select({ id: projects.id, title: projects.title, slug: projects.slug, summary: projects.summary })
           .from(projects)
-          .where(or(like(projects.title, term), like(projects.summary, term), like(projects.description, term), like(projects.techStack, term))!)
+          .where(or(ilike(projects.title, term), ilike(projects.summary, term), ilike(projects.description, term), ilike(projects.techStack, term))!)
           .limit(5),
         db
           .select({ id: posts.id, title: posts.title, kind: posts.kind })
           .from(posts)
-          .where(or(like(posts.title, term), like(posts.body, term), like(posts.tags, term))!)
+          .where(or(ilike(posts.title, term), ilike(posts.body, term), ilike(posts.tags, term))!)
           .limit(5),
         db
           .select({ username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar })
           .from(profiles)
-          .where(or(like(profiles.displayName, term), like(profiles.username, term), like(profiles.interests, term))!)
+          .where(or(ilike(profiles.displayName, term), ilike(profiles.username, term), ilike(profiles.interests, term))!)
           .limit(5),
         db
           .select({ id: courses.id, title: courses.title, slug: courses.slug, summary: courses.summary, level: courses.level })
           .from(courses)
-          .where(and(eq(courses.status, "published"), or(like(courses.title, term), like(courses.summary, term), like(courses.description, term))!))
+          .where(and(eq(courses.status, "published"), or(ilike(courses.title, term), ilike(courses.summary, term), ilike(courses.description, term))!))
           .limit(5),
         db
           .select({ id: flashcardDecks.id, title: flashcardDecks.title, topic: flashcardDecks.topic, description: flashcardDecks.description })
           .from(flashcardDecks)
-          .where(and(eq(flashcardDecks.status, "published"), eq(flashcardDecks.visibility, "public"), or(like(flashcardDecks.title, term), like(flashcardDecks.topic, term), like(flashcardDecks.description, term))!))
+          .where(and(eq(flashcardDecks.status, "published"), eq(flashcardDecks.visibility, "public"), or(ilike(flashcardDecks.title, term), ilike(flashcardDecks.topic, term), ilike(flashcardDecks.description, term))!))
           .limit(5),
         db
           .select({ id: kahootQuizzes.id, title: kahootQuizzes.title, topic: kahootQuizzes.topic, url: kahootQuizzes.url })
           .from(kahootQuizzes)
-          .where(or(like(kahootQuizzes.title, term), like(kahootQuizzes.topic, term))!)
+          .where(or(ilike(kahootQuizzes.title, term), ilike(kahootQuizzes.topic, term))!)
           .limit(5),
         db
           .select({ id: messages.id, content: messages.content, authorId: messages.authorId, parentMessageId: messages.parentMessageId, createdAt: messages.createdAt })
           .from(messages)
-          .where(and(isNull(messages.deletedAt), like(messages.content, term)))
+          .where(and(isNull(messages.deletedAt), ilike(messages.content, term)))
           .orderBy(desc(messages.createdAt))
           .limit(5),
       ]);

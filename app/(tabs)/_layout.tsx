@@ -10,13 +10,21 @@ import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { useAuth } from "@/hooks/use-auth";
 
+const TABS: { name: string; title: string; icon: keyof typeof Feather.glyphMap }[] = [
+  { name: "index", title: "Home", icon: "home" },
+  { name: "learn", title: "Learn", icon: "book-open" },
+  { name: "practice", title: "Practise", icon: "code" },
+  { name: "community", title: "Commons", icon: "message-square" },
+  { name: "me", title: "Profile", icon: "user" },
+];
+
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const C = useDesignColors();
   const { isDesktop } = useResponsive();
   const { loading, error, refresh } = useAuth();
-  const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
-  const tabBarHeight = 66 + bottomPadding;
+  const bottomPadding = Platform.OS === "web" ? 8 : Math.max(insets.bottom, 8);
+  const tabBarHeight = 60 + bottomPadding;
 
   if (loading) {
     return (
@@ -38,43 +46,55 @@ export default function TabLayout() {
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarPosition: isDesktop ? "left" : "bottom",
-        tabBarActiveTintColor: C.ink,
-        tabBarInactiveTintColor: C.faint,
+        tabBarActiveTintColor: C.cobalt,
+        tabBarInactiveTintColor: C.muted,
+        tabBarActiveBackgroundColor: isDesktop ? C.cobaltSoft : "transparent",
         tabBarLabelStyle: {
-          fontFamily: F.sans,
-          fontSize: 12,
-          lineHeight: 16,
-          letterSpacing: 0,
-          marginTop: 3,
+          fontFamily: F.sansBold,
+          fontSize: isDesktop ? 14 : 10,
+          lineHeight: isDesktop ? 20 : 14,
+          letterSpacing: 0.1,
+          marginTop: isDesktop ? 0 : 2,
         },
         tabBarStyle: isDesktop
           ? {
-              width: 224,
-              paddingTop: 20,
-              paddingBottom: 20,
+              width: 236,
+              minWidth: 236,
+              maxWidth: 236,
+              paddingTop: 24,
+              paddingBottom: 24,
+              paddingHorizontal: 12,
               backgroundColor: C.cream,
               borderRightColor: C.line,
               borderRightWidth: 1,
             }
           : {
-              paddingTop: 8,
-              paddingBottom: bottomPadding + 4,
+              paddingTop: 6,
+              paddingBottom: bottomPadding,
               height: tabBarHeight,
               backgroundColor: C.cream,
               borderTopColor: C.line,
               borderTopWidth: 1,
             },
         tabBarItemStyle: isDesktop
-          ? { minHeight: 52, paddingHorizontal: 16, justifyContent: "flex-start" }
-          : { minHeight: 44, paddingTop: 2 },
+          ? { minHeight: 44, maxHeight: 46, paddingHorizontal: 12, marginHorizontal: 0, marginVertical: 3, borderRadius: 10, justifyContent: "flex-start" }
+          : { minHeight: 44, paddingTop: 2, paddingHorizontal: 2 },
+        tabBarIconStyle: isDesktop ? { marginRight: 10 } : undefined,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: ({ color, focused }) => <Feather name="home" size={20} color={typeof color === "string" ? color : C.ink} strokeWidth={focused ? 2.4 : 1.8} /> }} />
-      <Tabs.Screen name="learn" options={{ title: "Learn", tabBarIcon: ({ color, focused }) => <Feather name="book-open" size={20} color={typeof color === "string" ? color : C.ink} strokeWidth={focused ? 2.4 : 1.8} /> }} />
-      <Tabs.Screen name="practice" options={{ title: "Practise", tabBarIcon: ({ color, focused }) => <Feather name="code" size={20} color={typeof color === "string" ? color : C.ink} strokeWidth={focused ? 2.4 : 1.8} /> }} />
-      <Tabs.Screen name="community" options={{ title: "Commons", tabBarIcon: ({ color, focused }) => <Feather name="message-square" size={20} color={typeof color === "string" ? color : C.ink} strokeWidth={focused ? 2.4 : 1.8} /> }} />
-      <Tabs.Screen name="library" options={{ title: "Library", tabBarIcon: ({ color, focused }) => <Feather name="book" size={20} color={typeof color === "string" ? color : C.ink} strokeWidth={focused ? 2.4 : 1.8} /> }} />
-      <Tabs.Screen name="me" options={{ title: "Profile", tabBarIcon: ({ color, focused }) => <Feather name="user" size={20} color={typeof color === "string" ? color : C.ink} strokeWidth={focused ? 2.4 : 1.8} /> }} />
+      {TABS.map((tab) => (
+        <Tabs.Screen
+          key={tab.name}
+          name={tab.name}
+          options={{
+            title: tab.title,
+            tabBarIcon: ({ color, focused }) => (
+              <Feather name={tab.icon} size={isDesktop ? 18 : 20} color={typeof color === "string" ? color : C.cobalt} strokeWidth={focused ? 2.3 : 1.8} />
+            ),
+          }}
+        />
+      ))}
+      <Tabs.Screen name="library" options={{ href: null }} />
     </Tabs>
   );
 }
